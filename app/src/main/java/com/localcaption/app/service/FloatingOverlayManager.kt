@@ -1,6 +1,7 @@
 package com.localcaption.app.service
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -518,9 +519,27 @@ class FloatingOverlayManager(
             contentDescription = CONTENT_DESC_TRANSLATE
             isFocusable = false
             isClickable = true
+            thumbTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(Color.WHITE, DIM_TEXT_COLOR),
+            )
+            trackTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(0x55FFFFFF, 0x33FFFFFF),
+            )
             layoutParams = LinearLayout.LayoutParams(dp(42), dp(30))
-            setOnCheckedChangeListener { _, checked ->
-                if (!suppressSwitchCallback) onTranslationEnabledChange(checked)
+            setOnCheckedChangeListener { button, checked ->
+                if (suppressSwitchCallback) return@setOnCheckedChangeListener
+                if (checked && !translationReady) {
+                    // The switch stays off until a model/language pack is installed, but the
+                    // tap should still do something useful instead of feeling dead.
+                    suppressSwitchCallback = true
+                    button.isChecked = false
+                    suppressSwitchCallback = false
+                    onOpenTranslationSettings()
+                } else {
+                    onTranslationEnabledChange(checked)
+                }
             }
         }
         val switchBox = LinearLayout(context).apply {
@@ -531,7 +550,7 @@ class FloatingOverlayManager(
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(12).toFloat()
                 setColor(0x1FFFFFFF)
-                setStroke(dp(1.5f), ACCENT_COLOR)
+                setStroke(dp(1.5f), TEXT_COLOR)
             }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -590,7 +609,7 @@ class FloatingOverlayManager(
             list.addView(
                 TextView(context).apply {
                     text = if (selected) "✓ ${language.displayName}" else language.displayName
-                    setTextColor(if (selected) ACCENT_COLOR else TEXT_COLOR)
+                    setTextColor(TEXT_COLOR)
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                     setPadding(dp(8), dp(5), dp(8), dp(5))
                     isClickable = true
@@ -634,18 +653,18 @@ class FloatingOverlayManager(
             "自动检测 → $translationTargetLabel"
         }
         translationStatusView?.setTextColor(
-            if (translationReady) DIM_TEXT_COLOR else WARN_COLOR,
+            if (translationReady) TEXT_COLOR else DIM_TEXT_COLOR,
         )
         translationSwitch?.let { switch ->
-            switch.isEnabled = translationReady || translationEnabled
+            switch.isEnabled = true
             if (switch.isChecked != translationEnabled) {
                 suppressSwitchCallback = true
                 switch.isChecked = translationEnabled
                 suppressSwitchCallback = false
             }
-            switch.alpha = if (translationReady) 1f else 0.55f
+            switch.alpha = 1f
         }
-        translationSwitchBox?.alpha = if (translationReady) 1f else 0.6f
+        translationSwitchBox?.alpha = 1f
     }
 
     private fun buildBubbleView(): FrameLayout {
@@ -1284,8 +1303,6 @@ class FloatingOverlayManager(
         val CARD_COLOR = 0xFF12151C.toInt()
         val TEXT_COLOR = 0xFFFFFFFF.toInt()
         val DIM_TEXT_COLOR = 0xFFB4BECC.toInt()
-        val WARN_COLOR = 0xFFF2A33A.toInt()
-        val ACCENT_COLOR = 0xFF2FBF8F.toInt()
         val SHADOW_COLOR = 0xAA000000.toInt()
         val CARD_STROKE_COLOR = 0x33FFFFFF
         val HEADER_BUTTON_COLOR = 0x33FFFFFF

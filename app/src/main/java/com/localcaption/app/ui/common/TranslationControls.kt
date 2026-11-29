@@ -76,10 +76,14 @@ fun TranslationControlBar(
                 )
                 Switch(
                     checked = enabled,
-                    onCheckedChange = onEnabledChange,
-                    // Still allow turning an already-enabled translation off if the model was
-                    // removed after it was switched on.
-                    enabled = ready || enabled,
+                    onCheckedChange = { checked ->
+                        if (checked && !ready) {
+                            onOpenTranslation()
+                        } else {
+                            onEnabledChange(checked)
+                        }
+                    },
+                    enabled = true,
                 )
                 Box(modifier = Modifier.weight(1f))
                 Box {
