@@ -41,7 +41,7 @@
 
 ## 快速安装
 
-前往 [Releases](https://github.com/SaitoTommo/Android_Local_Live_Caption/releases) 下载 `LocalLiveCaption-v1.0.0-arm64.apk` 安装（需 Android 10+ / `arm64-v8a`），打开后在 **「识别引擎」** 下载所需模型即可离线使用。
+前往 [Releases](https://github.com/SaitoTommo/Android_Local_Live_Caption/releases) 下载 `LocalLiveCaption-v1.1.0-arm64.apk` 安装（需 Android 10+ / `arm64-v8a`），打开后在 **「识别引擎」** 下载所需模型即可离线使用。
 
 ## 从源码构建
 
