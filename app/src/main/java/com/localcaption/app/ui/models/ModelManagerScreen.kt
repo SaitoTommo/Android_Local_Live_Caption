@@ -94,7 +94,7 @@ fun ModelManagerScreen() {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            text = "模型管理",
+            text = "识别引擎",
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.SemiBold,
         )

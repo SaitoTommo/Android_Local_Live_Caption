@@ -83,6 +83,7 @@ class FloatingOverlayManager(
     private var translationTargetView: TextView? = null
     private var translationStatusView: TextView? = null
     private var translationSwitch: Switch? = null
+    private var translationSwitchBox: LinearLayout? = null
     private var languagePanel: ScrollView? = null
     private var languagePanelContainer: LinearLayout? = null
     private val cornerHandles = mutableListOf<View>()
@@ -276,6 +277,7 @@ class FloatingOverlayManager(
         translationTargetView = null
         translationStatusView = null
         translationSwitch = null
+        translationSwitchBox = null
         languagePanel = null
         languagePanelContainer = null
         cornerHandles.clear()
@@ -513,6 +515,7 @@ class FloatingOverlayManager(
 
         translationSwitch = Switch(context).apply {
             setShowText(false)
+            contentDescription = CONTENT_DESC_TRANSLATE
             isFocusable = false
             isClickable = true
             layoutParams = LinearLayout.LayoutParams(dp(42), dp(30))
@@ -520,7 +523,32 @@ class FloatingOverlayManager(
                 if (!suppressSwitchCallback) onTranslationEnabledChange(checked)
             }
         }
-        bar.addView(translationSwitch)
+        val switchBox = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(6), dp(1), dp(4), dp(1))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(12).toFloat()
+                setColor(0x1FFFFFFF)
+                setStroke(dp(1.5f), ACCENT_COLOR)
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { marginStart = dp(4) }
+        }
+        translationSwitchBox = switchBox
+        switchBox.addView(
+            TextView(context).apply {
+                text = "翻译"
+                setTextColor(TEXT_COLOR)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                setPadding(0, 0, dp(4), 0)
+            },
+        )
+        switchBox.addView(translationSwitch)
+        bar.addView(switchBox)
         renderTranslationBar()
         return bar
     }
@@ -617,6 +645,7 @@ class FloatingOverlayManager(
             }
             switch.alpha = if (translationReady) 1f else 0.55f
         }
+        translationSwitchBox?.alpha = if (translationReady) 1f else 0.6f
     }
 
     private fun buildBubbleView(): FrameLayout {
@@ -1225,6 +1254,7 @@ class FloatingOverlayManager(
         const val CONTENT_DESC_RESUME = "继续字幕"
         const val CONTENT_DESC_STOP = "停止字幕"
         const val CONTENT_DESC_RESIZE = "拖拽缩放浮窗"
+        const val CONTENT_DESC_TRANSLATE = "实时翻译"
 
         const val BUBBLE_SIZE_DP = 48
 

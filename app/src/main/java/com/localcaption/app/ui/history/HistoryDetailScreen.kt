@@ -10,6 +10,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -108,7 +110,7 @@ import kotlinx.coroutines.withContext
  * Session transcript with renaming, speaker management (rename, merge, whole-session
  * offline re-diarization), inline segment editing (text + speaker) and SRT / TXT export.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HistoryDetailScreen(
     sessionId: Long,
@@ -527,12 +529,12 @@ fun HistoryDetailScreen(
         session?.let { current ->
             val duration = current.endedAt?.let { it - current.startedAt }
                 ?: (System.currentTimeMillis() - current.startedAt)
-            Row(
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 MetaChip(
                     text = audioSourceLabel(current.audioSource),
@@ -576,33 +578,20 @@ fun HistoryDetailScreen(
                 }
             },
             onOpenTranslation = onOpenTranslate,
-            modifier = Modifier.padding(horizontal = 16.dp),
+            actionLabel = if (translationBusy) {
+                "翻译中 $translationProgress/$translationTotal"
+            } else {
+                "翻译全部"
+            },
+            actionEnabled = translationReady && !translationBusy && segments.isNotEmpty(),
+            onAction = { requestTranslation() },
+            actionProgress = if (translationBusy && translationTotal > 0) {
+                translationProgress.toFloat() / translationTotal.toFloat()
+            } else {
+                null
+            },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
         )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            TextButton(
-                onClick = { requestTranslation() },
-                enabled = translationReady && !translationBusy && segments.isNotEmpty(),
-            ) {
-                Text(
-                    if (translationBusy) {
-                        "翻译中 $translationProgress/$translationTotal"
-                    } else {
-                        "翻译全部"
-                    },
-                )
-            }
-            if (translationBusy) {
-                androidx.compose.material3.LinearProgressIndicator(
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
 
         message?.let { text ->
             Text(

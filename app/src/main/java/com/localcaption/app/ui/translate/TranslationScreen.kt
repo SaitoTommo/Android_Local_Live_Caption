@@ -129,16 +129,6 @@ fun TranslationScreen() {
                 },
             )
         }
-        item {
-            TargetLanguageRow(
-                target = targetLanguage,
-                onSelect = { language ->
-                    scope.launch {
-                        app.settingsRepository.updateTranslationTargetLanguage(language.code)
-                    }
-                },
-            )
-        }
         message?.let { text ->
             item {
                 Text(
@@ -148,9 +138,10 @@ fun TranslationScreen() {
                 )
             }
         }
-        item {
-            MlKitSection(
-                status = mlKitStatus,
+        if (activeBackend == TranslationBackendId.MLKIT) {
+            item {
+                MlKitSection(
+                    status = mlKitStatus,
                 downloaded = mlKitDownloaded,
                 downloading = mlKitDownloading,
                 error = mlKitError,
@@ -196,11 +187,13 @@ fun TranslationScreen() {
                 onRefresh = {
                     scope.launch { manager.mlKit.refreshDownloaded() }
                 },
-            )
+                )
+            }
         }
-        item {
-            LiteRtSection(
-                status = liteStatus,
+        if (activeBackend == TranslationBackendId.LITERT) {
+            item {
+                LiteRtSection(
+                    status = liteStatus,
                 error = liteError,
                 catalog = manager.liteRt.catalog,
                 selected = manager.liteRt.spec,
@@ -212,12 +205,14 @@ fun TranslationScreen() {
                     manager.liteRt.deleteModel()
                     message = "已删除本地翻译模型"
                 },
-                onImport = { importLauncher.launch(arrayOf("*/*")) },
-            )
+                    onImport = { importLauncher.launch(arrayOf("*/*")) },
+                )
+            }
         }
-        item {
-            OnlineSection(
-                status = onlineStatus,
+        if (activeBackend == TranslationBackendId.ONLINE) {
+            item {
+                OnlineSection(
+                    status = onlineStatus,
                 error = onlineError,
                 settings = settings,
                 apiKeyStore = manager.apiKeyStore,
@@ -257,16 +252,17 @@ fun TranslationScreen() {
                             onFailure = { message = "连接失败：${it.message ?: "未知错误"}" },
                         )
                     }
-                },
-            )
-        }
-        item {
-            Text(
-                text = "提示：在线引擎会把字幕文本发送到你配置的服务；默认本地引擎不需要网络。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 12.dp),
-            )
+                    },
+                )
+            }
+            item {
+                Text(
+                    text = "提示：在线引擎会把字幕文本发送到你配置的服务；默认本地引擎不需要网络。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 12.dp),
+                )
+            }
         }
     }
 
@@ -302,38 +298,6 @@ private fun BackendSelector(
                     },
                     label = { Text(backend.label) },
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun TargetLanguageRow(
-    target: TranslationLanguage,
-    onSelect: (TranslationLanguage) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text("目标语言", style = MaterialTheme.typography.labelLarge)
-        Box {
-            AssistChip(
-                onClick = { expanded = true },
-                label = { Text(target.displayName) },
-            )
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                TranslationLanguage.targets.forEach { language ->
-                    DropdownMenuItem(
-                        text = { Text(language.displayName) },
-                        onClick = {
-                            expanded = false
-                            onSelect(language)
-                        },
-                    )
-                }
             }
         }
     }

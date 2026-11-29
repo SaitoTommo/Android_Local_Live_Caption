@@ -10,7 +10,7 @@
 ## 功能亮点
 
 - **双音源采集**：支持 Android 10+ 手机内录（视频、网课、播客、会议）与麦克风收音一键切换。
-- **多模型离线推理**：内置模型管理页，支持一键下载或本地导入，支持 **CPU / NNAPI (NPU)** 切换及实时耗时与实时率（RTF）展示。
+- **多模型离线推理**：内置「识别引擎」页，支持一键下载或本地导入，支持 **CPU / NNAPI (NPU)** 切换及实时耗时与实时率（RTF）展示。
 - **悬浮字幕窗**：固定高度防遮挡、内部上下滚动回看、四角隐形热区自由缩放、一键最小化为可拖动悬浮球、一键返回主界面。
 - **抗 BGM 断句**：Silero VAD 支持自定义人声检测阈值（过滤背景音乐）、句首回溯防丢清辅音及长句强制切段。
 - **说话人管理**：支持实时说话人区分、整段录音离线重识说话人（全局聚类）、合并说话人与批量重命名。
@@ -41,7 +41,7 @@
 
 ## 快速安装
 
-前往 [Releases](https://github.com/SaitoTommo/Android_Local_Live_Caption/releases) 下载 `LocalLiveCaption-v1.0.0-arm64.apk` 安装（需 Android 10+ / `arm64-v8a`），打开后在 **「模型管理」** 下载所需模型即可离线使用。
+前往 [Releases](https://github.com/SaitoTommo/Android_Local_Live_Caption/releases) 下载 `LocalLiveCaption-v1.0.0-arm64.apk` 安装（需 Android 10+ / `arm64-v8a`），打开后在 **「识别引擎」** 下载所需模型即可离线使用。
 
 ## 从源码构建
 

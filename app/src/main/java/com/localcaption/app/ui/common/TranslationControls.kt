@@ -5,11 +5,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -23,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.localcaption.app.data.model.TranslationLanguage
 
@@ -44,6 +47,10 @@ fun TranslationControlBar(
     onOpenTranslation: () -> Unit,
     modifier: Modifier = Modifier,
     title: String = "实时翻译",
+    actionLabel: String? = null,
+    actionEnabled: Boolean = true,
+    onAction: (() -> Unit)? = null,
+    actionProgress: Float? = null,
 ) {
     var targetMenu by remember { mutableStateOf(false) }
     Surface(
@@ -112,6 +119,8 @@ fun TranslationControlBar(
                     } else {
                         MaterialTheme.colorScheme.error
                     },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 if (!ready) {
@@ -119,6 +128,19 @@ fun TranslationControlBar(
                         Text("去配置")
                     }
                 }
+                if (actionLabel != null && onAction != null) {
+                    TextButton(onClick = onAction, enabled = actionEnabled) {
+                        Text(actionLabel)
+                    }
+                }
+            }
+            if (actionProgress != null) {
+                LinearProgressIndicator(
+                    progress = { actionProgress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp),
+                )
             }
             statusText?.takeIf { ready && it.isNotBlank() }?.let { text ->
                 Text(

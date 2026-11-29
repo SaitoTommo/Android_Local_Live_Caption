@@ -55,8 +55,8 @@ private enum class TopLevelDestination(
 ) {
     LIVE(AppRoutes.LIVE, "实时字幕", Icons.Filled.Mic),
     HISTORY(AppRoutes.HISTORY, "历史记录", Icons.Filled.History),
-    TRANSLATE(AppRoutes.TRANSLATE, "翻译", Icons.Filled.Translate),
-    MODELS(AppRoutes.MODELS, "模型管理", Icons.Filled.Storage),
+    TRANSLATE(AppRoutes.TRANSLATE, "翻译引擎", Icons.Filled.Translate),
+    MODELS(AppRoutes.MODELS, "识别引擎", Icons.Filled.Storage),
     SETTINGS(AppRoutes.SETTINGS, "设置", Icons.Filled.Settings),
 }
 
