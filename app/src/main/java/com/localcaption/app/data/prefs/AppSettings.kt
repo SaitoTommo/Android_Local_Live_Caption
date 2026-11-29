@@ -2,6 +2,7 @@ package com.localcaption.app.data.prefs
 
 import com.localcaption.app.data.model.AsrModelType
 import com.localcaption.app.data.model.AudioSourceType
+import com.localcaption.app.data.model.TranslationLanguage
 
 /**
  * User-facing settings persisted in DataStore.
@@ -40,6 +41,13 @@ data class AppSettings(
     val overlayMaxLines: Int = 3,
     val exportIncludeSpeaker: Boolean = true,
     val exportIncludeTimestamps: Boolean = true,
+    val translationEnabled: Boolean = false,
+    val translationBackend: String = TRANSLATION_BACKEND_MLKIT,
+    val translationTargetLanguage: String = "zh",
+    val translationSourceLanguage: String = TranslationLanguage.AUTO,
+    val onlineProvider: String = ONLINE_PROVIDER_OPENAI,
+    val onlineBaseUrl: String = "https://api.openai.com/v1",
+    val onlineModel: String = "gpt-4o-mini",
 ) {
 
     /** Trailing silence (in seconds) as expected by Silero VAD. */
@@ -64,6 +72,14 @@ data class AppSettings(
         const val MAX_OVERLAY_ALPHA = 1f
         const val MIN_OVERLAY_LINES = 1
         const val MAX_OVERLAY_LINES = 8
+
+        const val TRANSLATION_BACKEND_MLKIT = "mlkit"
+        const val TRANSLATION_BACKEND_LITERT = "litert"
+        const val TRANSLATION_BACKEND_ONLINE = "online"
+
+        const val ONLINE_PROVIDER_OPENAI = "openai"
+        const val ONLINE_PROVIDER_DEEPL = "deepl"
+        const val ONLINE_PROVIDER_GOOGLE = "google"
 
         /** Defaults used when a preference has not been stored yet. */
         val DEFAULTS: AppSettings = AppSettings()
@@ -101,4 +117,28 @@ fun AppSettings.sanitized(): AppSettings = copy(
         AppSettings.MIN_OVERLAY_LINES,
         AppSettings.MAX_OVERLAY_LINES,
     ),
+    translationBackend = when (translationBackend) {
+        AppSettings.TRANSLATION_BACKEND_LITERT,
+        AppSettings.TRANSLATION_BACKEND_ONLINE,
+        AppSettings.TRANSLATION_BACKEND_MLKIT,
+        -> translationBackend
+
+        else -> AppSettings.TRANSLATION_BACKEND_MLKIT
+    },
+    translationTargetLanguage = TranslationLanguage.fromCode(translationTargetLanguage)?.code ?: "zh",
+    translationSourceLanguage = if (translationSourceLanguage == TranslationLanguage.AUTO) {
+        TranslationLanguage.AUTO
+    } else {
+        TranslationLanguage.fromCode(translationSourceLanguage)?.code ?: TranslationLanguage.AUTO
+    },
+    onlineProvider = when (onlineProvider) {
+        AppSettings.ONLINE_PROVIDER_DEEPL,
+        AppSettings.ONLINE_PROVIDER_GOOGLE,
+        AppSettings.ONLINE_PROVIDER_OPENAI,
+        -> onlineProvider
+
+        else -> AppSettings.ONLINE_PROVIDER_OPENAI
+    },
+    onlineBaseUrl = onlineBaseUrl.ifBlank { "https://api.openai.com/v1" },
+    onlineModel = onlineModel.ifBlank { "gpt-4o-mini" },
 )

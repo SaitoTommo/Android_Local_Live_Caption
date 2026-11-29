@@ -6,6 +6,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -29,11 +30,13 @@ import com.localcaption.app.ui.history.HistoryListScreen
 import com.localcaption.app.ui.live.LiveScreen
 import com.localcaption.app.ui.models.ModelManagerScreen
 import com.localcaption.app.ui.settings.SettingsScreen
+import com.localcaption.app.ui.translate.TranslationScreen
 
 /** Route constants of the app. */
 object AppRoutes {
     const val LIVE = "live"
     const val HISTORY = "history"
+    const val TRANSLATE = "translate"
     const val MODELS = "models"
     const val SETTINGS = "settings"
 
@@ -52,6 +55,7 @@ private enum class TopLevelDestination(
 ) {
     LIVE(AppRoutes.LIVE, "实时字幕", Icons.Filled.Mic),
     HISTORY(AppRoutes.HISTORY, "历史记录", Icons.Filled.History),
+    TRANSLATE(AppRoutes.TRANSLATE, "翻译", Icons.Filled.Translate),
     MODELS(AppRoutes.MODELS, "模型管理", Icons.Filled.Storage),
     SETTINGS(AppRoutes.SETTINGS, "设置", Icons.Filled.Settings),
 }
@@ -71,6 +75,8 @@ fun AppNavHost(
     navController: NavHostController = rememberNavController(),
     quickOverlayRequest: Int = 0,
     onConsumeQuickOverlayRequest: () -> Unit = {},
+    openTranslateRequest: Int = 0,
+    onConsumeOpenTranslateRequest: () -> Unit = {},
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -79,6 +85,20 @@ fun AppNavHost(
     LaunchedEffect(quickOverlayRequest) {
         if (quickOverlayRequest > 0 && currentRoute != AppRoutes.LIVE) {
             navController.navigate(AppRoutes.LIVE) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
+
+    LaunchedEffect(openTranslateRequest) {
+        if (openTranslateRequest <= 0) return@LaunchedEffect
+        onConsumeOpenTranslateRequest()
+        if (currentRoute != AppRoutes.TRANSLATE) {
+            navController.navigate(AppRoutes.TRANSLATE) {
                 popUpTo(navController.graph.findStartDestination().id) {
                     saveState = true
                 }
@@ -125,6 +145,11 @@ fun AppNavHost(
                             launchSingleTop = true
                         }
                     },
+                    onOpenTranslate = {
+                        navController.navigate(AppRoutes.TRANSLATE) {
+                            launchSingleTop = true
+                        }
+                    },
                     quickOverlayRequest = quickOverlayRequest,
                     onConsumeQuickOverlayRequest = onConsumeQuickOverlayRequest,
                 )
@@ -136,6 +161,10 @@ fun AppNavHost(
                         navController.navigate(AppRoutes.historyDetail(sessionId))
                     },
                 )
+            }
+
+            composable(AppRoutes.TRANSLATE) {
+                TranslationScreen()
             }
 
             composable(AppRoutes.MODELS) {
@@ -155,6 +184,11 @@ fun AppNavHost(
                 HistoryDetailScreen(
                     sessionId = entry.arguments?.getLong(AppRoutes.ARG_SESSION_ID) ?: 0L,
                     onBack = { navController.popBackStack() },
+                    onOpenTranslate = {
+                        navController.navigate(AppRoutes.TRANSLATE) {
+                            launchSingleTop = true
+                        }
+                    },
                 )
             }
         }

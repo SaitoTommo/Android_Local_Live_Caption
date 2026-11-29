@@ -60,6 +60,13 @@ class SettingsRepository(context: Context) {
             preferences[Keys.OVERLAY_MAX_LINES] = sanitized.overlayMaxLines
             preferences[Keys.EXPORT_INCLUDE_SPEAKER] = sanitized.exportIncludeSpeaker
             preferences[Keys.EXPORT_INCLUDE_TIMESTAMPS] = sanitized.exportIncludeTimestamps
+            preferences[Keys.TRANSLATION_ENABLED] = sanitized.translationEnabled
+            preferences[Keys.TRANSLATION_BACKEND] = sanitized.translationBackend
+            preferences[Keys.TRANSLATION_TARGET_LANGUAGE] = sanitized.translationTargetLanguage
+            preferences[Keys.TRANSLATION_SOURCE_LANGUAGE] = sanitized.translationSourceLanguage
+            preferences[Keys.ONLINE_PROVIDER] = sanitized.onlineProvider
+            preferences[Keys.ONLINE_BASE_URL] = sanitized.onlineBaseUrl
+            preferences[Keys.ONLINE_MODEL] = sanitized.onlineModel
         }
     }
 
@@ -146,6 +153,34 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[Keys.EXPORT_INCLUDE_TIMESTAMPS] = exportIncludeTimestamps }
     }
 
+    suspend fun updateTranslationEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.TRANSLATION_ENABLED] = enabled }
+    }
+
+    suspend fun updateTranslationBackend(backend: String) {
+        dataStore.edit { it[Keys.TRANSLATION_BACKEND] = backend }
+    }
+
+    suspend fun updateTranslationTargetLanguage(language: String) {
+        dataStore.edit { it[Keys.TRANSLATION_TARGET_LANGUAGE] = language }
+    }
+
+    suspend fun updateTranslationSourceLanguage(language: String) {
+        dataStore.edit { it[Keys.TRANSLATION_SOURCE_LANGUAGE] = language }
+    }
+
+    suspend fun updateOnlineProvider(provider: String) {
+        dataStore.edit { it[Keys.ONLINE_PROVIDER] = provider }
+    }
+
+    suspend fun updateOnlineBaseUrl(baseUrl: String) {
+        dataStore.edit { it[Keys.ONLINE_BASE_URL] = baseUrl.ifBlank { "https://api.openai.com/v1" } }
+    }
+
+    suspend fun updateOnlineModel(model: String) {
+        dataStore.edit { it[Keys.ONLINE_MODEL] = model.ifBlank { "gpt-4o-mini" } }
+    }
+
     private fun Preferences.toSettings(): AppSettings {
         val defaults = AppSettings.DEFAULTS
         return AppSettings(
@@ -174,6 +209,15 @@ class SettingsRepository(context: Context) {
                 ?: defaults.exportIncludeSpeaker,
             exportIncludeTimestamps = this[Keys.EXPORT_INCLUDE_TIMESTAMPS]
                 ?: defaults.exportIncludeTimestamps,
+            translationEnabled = this[Keys.TRANSLATION_ENABLED] ?: defaults.translationEnabled,
+            translationBackend = this[Keys.TRANSLATION_BACKEND] ?: defaults.translationBackend,
+            translationTargetLanguage = this[Keys.TRANSLATION_TARGET_LANGUAGE]
+                ?: defaults.translationTargetLanguage,
+            translationSourceLanguage = this[Keys.TRANSLATION_SOURCE_LANGUAGE]
+                ?: defaults.translationSourceLanguage,
+            onlineProvider = this[Keys.ONLINE_PROVIDER] ?: defaults.onlineProvider,
+            onlineBaseUrl = this[Keys.ONLINE_BASE_URL] ?: defaults.onlineBaseUrl,
+            onlineModel = this[Keys.ONLINE_MODEL] ?: defaults.onlineModel,
         ).sanitized()
     }
 
@@ -195,5 +239,12 @@ class SettingsRepository(context: Context) {
         val OVERLAY_MAX_LINES = intPreferencesKey("overlay_max_lines")
         val EXPORT_INCLUDE_SPEAKER = booleanPreferencesKey("export_include_speaker")
         val EXPORT_INCLUDE_TIMESTAMPS = booleanPreferencesKey("export_include_timestamps")
+        val TRANSLATION_ENABLED = booleanPreferencesKey("translation_enabled")
+        val TRANSLATION_BACKEND = stringPreferencesKey("translation_backend")
+        val TRANSLATION_TARGET_LANGUAGE = stringPreferencesKey("translation_target_language")
+        val TRANSLATION_SOURCE_LANGUAGE = stringPreferencesKey("translation_source_language")
+        val ONLINE_PROVIDER = stringPreferencesKey("online_provider")
+        val ONLINE_BASE_URL = stringPreferencesKey("online_base_url")
+        val ONLINE_MODEL = stringPreferencesKey("online_model")
     }
 }

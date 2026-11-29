@@ -77,14 +77,17 @@ import com.localcaption.app.asr.InferenceTelemetry
 import com.localcaption.app.asr.LiveCaption
 import com.localcaption.app.asr.SherpaOnnxBridge
 import com.localcaption.app.data.model.AudioSourceType
+import com.localcaption.app.data.model.TranslationLanguage
 import com.localcaption.app.data.prefs.AppSettings
 import com.localcaption.app.service.CaptionForegroundService
 import com.localcaption.app.service.CaptionForegroundService.Companion.ServiceStateHolder
 import com.localcaption.app.service.CompletedSessionPrompt
 import com.localcaption.app.ui.common.MetaChip
 import com.localcaption.app.ui.common.SpeakerBadge
+import com.localcaption.app.ui.common.TranslationControlBar
 import com.localcaption.app.ui.common.formatDuration
 import com.localcaption.app.ui.common.rememberAppContainer
+import androidx.compose.runtime.produceState
 import kotlinx.coroutines.launch
 
 /**
@@ -98,6 +101,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun LiveScreen(
     onOpenModels: () -> Unit,
+    onOpenTranslate: () -> Unit = {},
     quickOverlayRequest: Int = 0,
     onConsumeQuickOverlayRequest: () -> Unit = {},
 ) {
@@ -291,6 +295,44 @@ fun LiveScreen(
             },
         )
 
+        val targetLanguage = TranslationLanguage.fromCode(settings.translationTargetLanguage)
+            ?: TranslationLanguage.CHINESE
+        val translationReady by produceState(
+            initialValue = serviceState.translationReady,
+            settings.translationBackend,
+            settings.translationTargetLanguage,
+            settings.translationSourceLanguage,
+            serviceState.translationReady,
+        ) {
+            value = serviceState.translationReady ||
+                app.translationManager.isReady(settings)
+        }
+        val latestSource = serviceState.recentCaptions
+            .asReversed()
+            .firstOrNull { it.sourceLanguage != null }
+            ?.sourceLanguage
+            ?.let { TranslationLanguage.fromCode(it) }
+        TranslationControlBar(
+            enabled = settings.translationEnabled,
+            ready = translationReady,
+            target = targetLanguage,
+            sourceLabel = latestSource?.displayName,
+            statusText = serviceState.translationError ?: if (!translationReady) {
+                "未安装或未配置当前翻译引擎"
+            } else {
+                null
+            },
+            onEnabledChange = { enabled ->
+                scope.launch { app.settingsRepository.updateTranslationEnabled(enabled) }
+            },
+            onTargetChange = { language ->
+                scope.launch {
+                    app.settingsRepository.updateTranslationTargetLanguage(language.code)
+                }
+            },
+            onOpenTranslation = onOpenTranslate,
+        )
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -367,6 +409,8 @@ fun LiveScreen(
 
         CaptionList(
             captions = serviceState.recentCaptions,
+            translationEnabled = settings.translationEnabled,
+            translationReady = translationReady,
             emptyHint = when {
                 isStopping -> "正在识别最后一段语音，请稍候…"
                 isInitializing -> "正在加载本地模型，加载完成后会自动开始识别…"
@@ -776,6 +820,8 @@ private fun androidx.compose.foundation.layout.RowScope.SourceSegment(
 @Composable
 private fun CaptionList(
     captions: List<LiveCaption>,
+    translationEnabled: Boolean,
+    translationReady: Boolean,
     emptyHint: String,
     modifier: Modifier = Modifier,
 ) {
@@ -807,13 +853,17 @@ private fun CaptionList(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(items = captions, key = { it.segmentId }) { caption ->
-            LiveCaptionCard(caption)
+            LiveCaptionCard(caption, translationEnabled, translationReady)
         }
     }
 }
 
 @Composable
-private fun LiveCaptionCard(caption: LiveCaption) {
+private fun LiveCaptionCard(
+    caption: LiveCaption,
+    translationEnabled: Boolean,
+    translationReady: Boolean,
+) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -840,11 +890,34 @@ private fun LiveCaptionCard(caption: LiveCaption) {
                     SpeakerBadge(speaker)
                 }
             }
-            Text(
-                text = caption.text,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            val translated = caption.translatedText?.takeIf { it.isNotBlank() }
+            if (translated != null) {
+                Text(
+                    text = translated,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                val sourceLabel = TranslationLanguage.fromCode(caption.sourceLanguage)
+                    ?.displayName ?: "原文"
+                Text(
+                    text = "$sourceLabel · ${caption.text}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Text(
+                    text = caption.text,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (translationEnabled && translationReady) {
+                    Text(
+                        text = "翻译中…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
     }
 }

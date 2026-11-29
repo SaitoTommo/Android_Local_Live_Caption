@@ -1,0 +1,132 @@
+package com.localcaption.app.ui.common
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.localcaption.app.data.model.TranslationLanguage
+
+/**
+ * Shared translation control bar for the live screen and history detail.
+ *
+ * The switch is disabled until the selected backend is actually ready, matching the rule that a
+ * missing language pack/model must be downloaded explicitly from the translation tab.
+ */
+@Composable
+fun TranslationControlBar(
+    enabled: Boolean,
+    ready: Boolean,
+    target: TranslationLanguage,
+    sourceLabel: String?,
+    statusText: String?,
+    onEnabledChange: (Boolean) -> Unit,
+    onTargetChange: (TranslationLanguage) -> Unit,
+    onOpenTranslation: () -> Unit,
+    modifier: Modifier = Modifier,
+    title: String = "实时翻译",
+) {
+    var targetMenu by remember { mutableStateOf(false) }
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                )
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = onEnabledChange,
+                    // Still allow turning an already-enabled translation off if the model was
+                    // removed after it was switched on.
+                    enabled = ready || enabled,
+                )
+                Box(modifier = Modifier.weight(1f))
+                Box {
+                    AssistChip(
+                        onClick = { targetMenu = true },
+                        label = { Text(target.displayName) },
+                    )
+                    DropdownMenu(
+                        expanded = targetMenu,
+                        onDismissRequest = { targetMenu = false },
+                    ) {
+                        TranslationLanguage.targets.forEach { language ->
+                            DropdownMenuItem(
+                                text = { Text(language.displayName) },
+                                onClick = {
+                                    targetMenu = false
+                                    onTargetChange(language)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = when {
+                        !ready -> statusText ?: "翻译模型未就绪"
+                        sourceLabel != null -> "${sourceLabel} → ${target.displayName}"
+                        else -> "自动检测 → ${target.displayName}"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (ready) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.error
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                if (!ready) {
+                    TextButton(onClick = onOpenTranslation) {
+                        Text("去配置")
+                    }
+                }
+            }
+            statusText?.takeIf { ready && it.isNotBlank() }?.let { text ->
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}

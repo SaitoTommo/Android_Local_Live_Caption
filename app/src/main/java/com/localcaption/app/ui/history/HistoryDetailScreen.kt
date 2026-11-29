@@ -61,10 +61,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,16 +75,23 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.localcaption.app.asr.OfflineSessionRediarizer
 import com.localcaption.app.data.db.SegmentEntity
 import com.localcaption.app.data.db.SpeakerEntity
+import com.localcaption.app.data.model.TranslationLanguage
 import com.localcaption.app.data.prefs.AppSettings
 import com.localcaption.app.export.ExportHelper
 import com.localcaption.app.export.formatSrt
 import com.localcaption.app.export.formatTxt
+import com.localcaption.app.translate.OnlineProvider
+import com.localcaption.app.translate.TranslationBackendId
+import com.localcaption.app.translate.TranslationResult
 import com.localcaption.app.ui.common.MetaChip
 import com.localcaption.app.ui.common.SpeakerBadge
+import com.localcaption.app.ui.common.TranslationControlBar
 import com.localcaption.app.ui.common.audioSourceLabel
 import com.localcaption.app.ui.common.formatClock
 import com.localcaption.app.ui.common.formatDuration
@@ -90,6 +100,7 @@ import com.localcaption.app.ui.common.rememberAppContainer
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -102,6 +113,7 @@ import kotlinx.coroutines.withContext
 fun HistoryDetailScreen(
     sessionId: Long,
     onBack: () -> Unit,
+    onOpenTranslate: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val app = rememberAppContainer()
@@ -129,6 +141,91 @@ fun HistoryDetailScreen(
     var menuExpanded by remember { mutableStateOf(false) }
     var pendingExport by remember { mutableStateOf<Pair<String, String>?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+
+    val targetLanguage = TranslationLanguage.fromCode(settings.translationTargetLanguage)
+        ?: TranslationLanguage.CHINESE
+    var showTranslation by remember(sessionId) { mutableStateOf(false) }
+    var translationBusy by remember { mutableStateOf(false) }
+    var translationProgress by remember { mutableStateOf(0) }
+    var translationTotal by remember { mutableStateOf(0) }
+    var translationError by remember { mutableStateOf<String?>(null) }
+    var translationJob by remember { mutableStateOf<Job?>(null) }
+    var showOnlineConfirm by remember { mutableStateOf(false) }
+    var translationCheckKey by remember { mutableStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { translationCheckKey++ }
+    val translations = remember(sessionId) { mutableStateMapOf<Long, TranslationResult>() }
+    val translationReady by produceState(
+        initialValue = false,
+        settings.translationBackend,
+        settings.translationTargetLanguage,
+        settings.translationSourceLanguage,
+        translationCheckKey,
+    ) {
+        value = app.translationManager.isReady(settings)
+    }
+
+    fun cancelTranslation() {
+        translationJob?.cancel()
+        translationJob = null
+        translationBusy = false
+    }
+
+    fun translateMissingSegments() {
+        if (translationBusy || segments.isEmpty()) return
+        val missing = segments.filter { it.id !in translations }
+        if (missing.isEmpty()) {
+            translationBusy = false
+            return
+        }
+        translationError = null
+        translationProgress = 0
+        translationTotal = missing.size
+        translationBusy = true
+        translationJob = scope.launch {
+            val snapshot = app.settingsRepository.settings.first()
+            var done = 0
+            for (segment in missing) {
+                if (!showTranslation) break
+                val result = app.translationManager.translate(
+                    text = segment.text,
+                    settings = snapshot,
+                    asrLanguageHint = snapshot.language,
+                )
+                val translated = result.getOrNull()
+                if (translated == null) {
+                    translationError = result.exceptionOrNull()?.message ?: "翻译失败"
+                    break
+                }
+                translations[segment.id] = translated
+                done++
+                translationProgress = done
+            }
+            translationBusy = false
+        }
+    }
+
+    fun requestTranslation() {
+        if (!showTranslation) {
+            showTranslation = true
+        }
+        if (TranslationBackendId.fromKey(settings.translationBackend).isOnline) {
+            showOnlineConfirm = true
+        } else {
+            translateMissingSegments()
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { translationJob?.cancel() }
+    }
+
+    LaunchedEffect(settings.translationBackend, settings.translationTargetLanguage) {
+        cancelTranslation()
+        translations.clear()
+        if (showTranslation) {
+            translateMissingSegments()
+        }
+    }
 
     val speakersMap = remember(speakers) { speakers.associate { it.id to it.label } }
     val audioFile = remember(session?.audioFilePath) {
@@ -448,6 +545,59 @@ fun HistoryDetailScreen(
             }
         }
 
+        TranslationControlBar(
+            title = "显示译文",
+            enabled = showTranslation,
+            ready = translationReady,
+            target = targetLanguage,
+            sourceLabel = translations.values.lastOrNull()?.sourceLanguage?.displayName,
+            statusText = translationError ?: if (translationBusy) {
+                "已翻译 $translationProgress/$translationTotal"
+            } else {
+                null
+            },
+            onEnabledChange = { enabled ->
+                if (enabled) {
+                    requestTranslation()
+                } else {
+                    cancelTranslation()
+                    showTranslation = false
+                }
+            },
+            onTargetChange = { language ->
+                scope.launch {
+                    app.settingsRepository.updateTranslationTargetLanguage(language.code)
+                }
+            },
+            onOpenTranslation = onOpenTranslate,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TextButton(
+                onClick = { requestTranslation() },
+                enabled = translationReady && !translationBusy && segments.isNotEmpty(),
+            ) {
+                Text(
+                    if (translationBusy) {
+                        "翻译中 $translationProgress/$translationTotal"
+                    } else {
+                        "翻译全部"
+                    },
+                )
+            }
+            if (translationBusy) {
+                androidx.compose.material3.LinearProgressIndicator(
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
         message?.let { text ->
             Text(
                 text = text,
@@ -552,6 +702,10 @@ fun HistoryDetailScreen(
                         speakerLabel = segment.speakerId?.let { speakersMap[it] },
                         isActive = segment.id == activeSegmentId,
                         canSeek = mediaPlayer != null,
+                        translation = if (showTranslation) translations[segment.id] else null,
+                        translationEnabled = showTranslation,
+                        translationReady = translationReady,
+                        translationPending = translationBusy && translations[segment.id] == null,
                         onSeek = { seekTo(segment.startMs, autoPlay = true) },
                         onEdit = {
                             editingSegment = segment
@@ -800,6 +954,7 @@ fun HistoryDetailScreen(
                             runCatching {
                                 if (text.isNotEmpty() && text != segment.text) {
                                     app.transcriptionRepository.updateSegmentText(segment.id, text)
+                                    translations.remove(segment.id)
                                 }
                                 if (newSpeakerId != segment.speakerId) {
                                     app.transcriptionRepository.assignSpeaker(segment.id, newSpeakerId)
@@ -817,6 +972,40 @@ fun HistoryDetailScreen(
             },
             dismissButton = {
                 TextButton(onClick = { editingSegment = null }) { Text("取消") }
+            },
+        )
+    }
+
+    if (showOnlineConfirm) {
+        val provider = OnlineProvider.fromKey(settings.onlineProvider)
+        AlertDialog(
+            onDismissRequest = { showOnlineConfirm = false },
+            title = { Text("使用在线翻译？") },
+            text = {
+                Text(
+                    "将把本次记录的 ${segments.size} 条字幕发送到「${provider.displayName}」，" +
+                        "由该服务返回译文。继续吗？",
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showOnlineConfirm = false
+                        translateMissingSegments()
+                    },
+                ) {
+                    Text("继续翻译")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showOnlineConfirm = false
+                        showTranslation = false
+                    },
+                ) {
+                    Text("取消")
+                }
             },
         )
     }
@@ -1055,6 +1244,10 @@ private fun SegmentRow(
     speakerLabel: String?,
     isActive: Boolean,
     canSeek: Boolean,
+    translation: TranslationResult?,
+    translationEnabled: Boolean,
+    translationReady: Boolean,
+    translationPending: Boolean,
     onSeek: () -> Unit,
     onEdit: () -> Unit,
 ) {
@@ -1120,16 +1313,42 @@ private fun SegmentRow(
                 if (speaker != null) {
                     SpeakerBadge(speaker)
                 }
-                Text(
-                    text = segment.text,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = if (isActive) FontWeight.Medium else FontWeight.Normal,
-                    color = if (isActive) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                )
+                val translated = translation?.text?.takeIf { it.isNotBlank() }
+                if (translated != null) {
+                    Text(
+                        text = translated,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = if (isActive) FontWeight.Medium else FontWeight.Normal,
+                        color = if (isActive) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                    )
+                    Text(
+                        text = "${translation.sourceLanguage.displayName} · ${segment.text}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Text(
+                        text = segment.text,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = if (isActive) FontWeight.Medium else FontWeight.Normal,
+                        color = if (isActive) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                    )
+                    if (translationEnabled && translationReady && translationPending) {
+                        Text(
+                            text = "翻译中…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
             IconButton(
                 onClick = onEdit,

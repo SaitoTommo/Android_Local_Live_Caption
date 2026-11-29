@@ -12,6 +12,9 @@ datastore = "1.1.1"
 coroutines = "1.9.0"
 okhttp = "4.12.0"
 commonsCompress = "1.27.1"
+mlkitTranslate = "17.0.3"
+litertlm = "0.16.0"
+securityCrypto = "1.1.0-alpha06"
 junit = "4.13.2"
 
 [libraries]
@@ -39,6 +42,10 @@ kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 commons-compress = { group = "org.apache.commons", name = "commons-compress", version.ref = "commonsCompress" }
+
+mlkit-translate = { group = "com.google.mlkit", name = "translate", version.ref = "mlkitTranslate" }
+litertlm-android = { group = "com.google.ai.edge.litertlm", name = "litertlm-android", version.ref = "litertlm" }
+androidx-security-crypto = { group = "androidx.security", name = "security-crypto", version.ref = "securityCrypto" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 

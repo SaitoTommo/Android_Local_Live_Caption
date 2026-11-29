@@ -41,6 +41,9 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
+        // LiteRT-LM 0.16 ships Kotlin 2.3 metadata while this module still compiles with
+        // Kotlin 2.0. The runtime API is JVM-compatible, so skip the metadata version gate.
+        freeCompilerArgs += listOf("-Xskip-metadata-version-check")
     }
 
     buildFeatures {
@@ -92,6 +95,11 @@ dependencies {
 
     implementation(libs.okhttp)
     implementation(libs.commons.compress)
+
+    // On-device translation backends (optional, independent of the sherpa-onnx ASR stack).
+    implementation(libs.mlkit.translate)
+    implementation(libs.litertlm.android)
+    implementation(libs.androidx.security.crypto)
 
     testImplementation(libs.junit)
 }

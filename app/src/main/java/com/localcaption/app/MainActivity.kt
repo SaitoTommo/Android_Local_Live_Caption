@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.update
 class MainActivity : ComponentActivity() {
 
     private val quickOverlayRequests = MutableStateFlow(0)
+    private val openTranslateRequests = MutableStateFlow(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -45,9 +46,12 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background,
                 ) {
                     val quickOverlayRequest by quickOverlayRequests.collectAsState()
+                    val openTranslateRequest by openTranslateRequests.collectAsState()
                     AppNavHost(
                         quickOverlayRequest = quickOverlayRequest,
                         onConsumeQuickOverlayRequest = { quickOverlayRequests.value = 0 },
+                        openTranslateRequest = openTranslateRequest,
+                        onConsumeOpenTranslateRequest = { openTranslateRequests.value = 0 },
                     )
                 }
             }
@@ -69,6 +73,12 @@ class MainActivity : ComponentActivity() {
             // returning to the Activity never replays the quick-start prompt.
             intent.action = Intent.ACTION_MAIN
             setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
+            return
+        }
+        if (!launchedFromHistory && intent.action == ACTION_OPEN_TRANSLATE) {
+            openTranslateRequests.update { it + 1 }
+            intent.action = Intent.ACTION_MAIN
+            setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
         }
     }
 
@@ -76,5 +86,8 @@ class MainActivity : ComponentActivity() {
         /** Action that starts a live caption session with the floating overlay shown. */
         const val ACTION_QUICK_OVERLAY_CAPTION =
             "com.localcaption.app.ACTION_QUICK_OVERLAY_CAPTION"
+
+        /** Action that opens the translation engine management tab. */
+        const val ACTION_OPEN_TRANSLATE = "com.localcaption.app.ACTION_OPEN_TRANSLATE"
     }
 }

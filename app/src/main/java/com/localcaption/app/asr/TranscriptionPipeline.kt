@@ -62,6 +62,10 @@ data class LiveCaption(
     val startMs: Long,
     val endMs: Long,
     val isFinal: Boolean = true,
+    /** Translation of [text] produced asynchronously by the selected backend, if any. */
+    val translatedText: String? = null,
+    /** Language code of [text] detected by the translation pipeline, e.g. `en`. */
+    val sourceLanguage: String? = null,
 ) {
     /** `mm:ss` style start timestamp. */
     val timestamp: String

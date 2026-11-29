@@ -23,6 +23,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.localcaption.app.LocalCaptionApp
+import com.localcaption.app.MainActivity
 import com.localcaption.app.R
 import com.localcaption.app.asr.InferenceTelemetry
 import com.localcaption.app.asr.LiveCaption
@@ -33,7 +34,10 @@ import com.localcaption.app.audio.MicAudioCapture
 import com.localcaption.app.audio.PlaybackAudioCapture
 import com.localcaption.app.audio.SessionWavRecorder
 import com.localcaption.app.data.model.AudioSourceType
+import com.localcaption.app.data.model.TranslationLanguage
 import com.localcaption.app.data.prefs.AppSettings
+import com.localcaption.app.translate.TranslationBackendId
+import com.localcaption.app.translate.TranslationResult
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -44,6 +48,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -88,6 +95,8 @@ data class CaptionServiceState(
     val statusMessage: String = "",
     val lastError: String? = null,
     val isOverlayVisible: Boolean = false,
+    val translationReady: Boolean = false,
+    val translationError: String? = null,
     val completedSession: CompletedSessionPrompt? = null,
 )
 
@@ -130,6 +139,17 @@ class CaptionForegroundService : Service() {
     private var activeSessionId: Long = 0L
     private var activeSessionTitle: String = ""
     private var activeSessionStartedAt: Long = 0L
+
+    private val translations = MutableStateFlow<Map<Long, TranslationResult>>(emptyMap())
+    private val enqueuedCaptionIds = mutableSetOf<Long>()
+    private var translationChannel: Channel<LiveCaption>? = null
+    private var translationWorker: Job? = null
+
+    @Volatile
+    private var translationReady: Boolean = false
+
+    @Volatile
+    private var translationError: String? = null
 
     private var starting = false
     private var stopping = false
@@ -178,6 +198,7 @@ class CaptionForegroundService : Service() {
     override fun onDestroy() {
         sessionJobs.forEach { it.cancel() }
         sessionJobs.clear()
+        stopTranslationPipeline()
 
         overlay?.release()
         overlay = null
@@ -339,6 +360,13 @@ class CaptionForegroundService : Service() {
                 pipeline = created
                 observePipeline(created)
                 observeSettings()
+                startTranslationPipeline()
+                sessionJobs += serviceScope.launch {
+                    while (isActive) {
+                        refreshTranslationReadiness()
+                        delay(2_000L)
+                    }
+                }
                 if (!autoShowOverlayRequested ||
                     Settings.canDrawOverlays(this@CaptionForegroundService)
                 ) {
@@ -412,6 +440,7 @@ class CaptionForegroundService : Service() {
                     if (mediaProjection === createdProjection) mediaProjection = null
                     if (activeSessionId == sessionId) activeSessionId = 0L
                     runningSource = null
+                    stopTranslationPipeline()
                     removeOverlay()
                     stopRequested = false
                     publishState {
@@ -435,6 +464,7 @@ class CaptionForegroundService : Service() {
         if (pipeline == null && !starting) {
             sessionJobs.forEach { it.cancel() }
             sessionJobs.clear()
+            stopTranslationPipeline()
             removeOverlay()
             ServiceStateHolder.reset(
                 completedSession = ServiceStateHolder.state.value.completedSession,
@@ -471,6 +501,7 @@ class CaptionForegroundService : Service() {
 
         serviceScope.launch {
             cleanupSession(currentPipeline, currentCapture, currentSessionId, currentProjection)
+            stopTranslationPipeline()
 
             val segmentCount = if (promptSaveDialog && currentSessionId != 0L) {
                 runCatching { app.transcriptionRepository.segmentCount(currentSessionId) }
@@ -555,9 +586,9 @@ class CaptionForegroundService : Service() {
     private fun observePipeline(pipeline: TranscriptionPipeline) {
         sessionJobs += serviceScope.launch {
             pipeline.recentCaptions.collect { captions ->
-                overlay?.updateCaptions(captions)
+                publishCaptions(captions)
+                enqueueNewCaptions(captions)
                 if (isSessionActive()) {
-                    publishState { copy(recentCaptions = captions) }
                     updateNotification()
                 }
             }
@@ -624,9 +655,164 @@ class CaptionForegroundService : Service() {
     private fun observeSettings() {
         sessionJobs += serviceScope.launch {
             app.settingsRepository.settings.collect { latest ->
+                val previous = settings
                 settings = latest
+                app.translationManager.online.updateConfig(latest)
                 overlay?.updateSettings(latest)
+
+                val translationChanged =
+                    previous.translationBackend != latest.translationBackend ||
+                        previous.translationTargetLanguage != latest.translationTargetLanguage ||
+                        previous.translationSourceLanguage != latest.translationSourceLanguage
+                if (translationChanged) {
+                    translations.value = emptyMap()
+                    enqueuedCaptionIds.clear()
+                    translationError = null
+                    publishState { copy(translationError = null) }
+                    publishCaptions(pipeline?.recentCaptions?.value.orEmpty())
+                }
+                if (!latest.translationEnabled) {
+                    translationError = null
+                    publishState { copy(translationError = null) }
+                }
+                refreshTranslationReadiness()
+                val enabledNow = latest.translationEnabled && !previous.translationEnabled
+                if (translationChanged || enabledNow) {
+                    enqueueRecentCaptions()
+                }
             }
+        }
+    }
+
+    // endregion
+
+    // region Translation
+
+    private fun startTranslationPipeline() {
+        translationChannel?.close()
+        translationWorker?.cancel()
+        translations.value = emptyMap()
+        enqueuedCaptionIds.clear()
+        val channel = Channel<LiveCaption>(Channel.UNLIMITED)
+        translationChannel = channel
+        translationWorker = serviceScope.launch {
+            for (caption in channel) {
+                if (!settings.translationEnabled) continue
+                translateCaption(caption)
+            }
+        }
+    }
+
+    private fun stopTranslationPipeline() {
+        translationChannel?.close()
+        translationChannel = null
+        translationWorker?.cancel()
+        translationWorker = null
+        enqueuedCaptionIds.clear()
+        translations.value = emptyMap()
+        translationReady = false
+        app.translationManager.mlKit.release()
+        app.translationManager.liteRt.release()
+    }
+
+    private fun publishCaptions(captions: List<LiveCaption>) {
+        val translated = translations.value
+        val showTranslations = settings.translationEnabled
+        val merged = captions.map { caption ->
+            val result = if (showTranslations) translated[caption.segmentId] else null
+            if (result != null) {
+                caption.copy(
+                    translatedText = result.text,
+                    sourceLanguage = result.sourceLanguage.code,
+                )
+            } else {
+                caption.copy(translatedText = null, sourceLanguage = null)
+            }
+        }
+        overlay?.updateCaptions(merged)
+        if (isSessionActive()) {
+            publishState { copy(recentCaptions = merged) }
+        }
+    }
+
+    private fun enqueueNewCaptions(captions: List<LiveCaption>) {
+        if (!settings.translationEnabled || !translationReady) return
+        val channel = translationChannel ?: return
+        for (caption in captions) {
+            if (enqueuedCaptionIds.add(caption.segmentId)) {
+                channel.trySend(caption)
+            }
+        }
+    }
+
+    private fun enqueueRecentCaptions() {
+        if (!settings.translationEnabled || !translationReady) return
+        enqueueNewCaptions(pipeline?.recentCaptions?.value.orEmpty().takeLast(12))
+    }
+
+    private suspend fun translateCaption(caption: LiveCaption) {
+        if (!settings.translationEnabled) return
+        val target = TranslationLanguage.fromCode(settings.translationTargetLanguage) ?: return
+        app.translationManager.translate(
+            text = caption.text,
+            settings = settings,
+            asrLanguageHint = settings.language,
+        ).onSuccess { result ->
+            if (!settings.translationEnabled) return@onSuccess
+            if (result.targetLanguage != target) return@onSuccess
+            if (result.backendId != TranslationBackendId.fromKey(settings.translationBackend)) {
+                return@onSuccess
+            }
+            translations.update { it + (caption.segmentId to result) }
+            translationError = null
+            publishState { copy(translationError = null) }
+            publishCaptions(pipeline?.recentCaptions?.value.orEmpty())
+            overlay?.updateTranslationUi(
+                enabled = true,
+                targetLabel = target.displayName,
+                sourceLabel = result.sourceLanguage.displayName,
+                ready = translationReady,
+                statusText = "${result.sourceLanguage.displayName} → ${target.displayName}",
+            )
+        }.onFailure { throwable ->
+            enqueuedCaptionIds.remove(caption.segmentId)
+            translationError = throwable.message ?: "翻译失败"
+            publishState { copy(translationError = translationError) }
+            overlay?.updateTranslationUi(
+                enabled = settings.translationEnabled,
+                targetLabel = target.displayName,
+                sourceLabel = null,
+                ready = translationReady,
+                statusText = "翻译失败：${translationError}",
+            )
+        }
+    }
+
+    private suspend fun refreshTranslationReadiness() {
+        val ready = app.translationManager.isReady(settings)
+        translationReady = ready
+        val target = TranslationLanguage.fromCode(settings.translationTargetLanguage)
+            ?: TranslationLanguage.CHINESE
+        val source = translations.value.values.lastOrNull()?.sourceLanguage
+            ?: TranslationLanguage.fromCode(
+                pipeline?.recentCaptions?.value?.lastOrNull()?.sourceLanguage,
+            )
+        val status = when {
+            translationError != null -> "翻译失败：$translationError"
+            !ready && settings.translationEnabled -> "翻译模型未就绪 · 去配置"
+            source != null -> "${source.displayName} → ${target.displayName}"
+            else -> "自动检测 → ${target.displayName}"
+        }
+        overlay?.updateTranslationUi(
+            enabled = settings.translationEnabled,
+            targetLabel = target.displayName,
+            sourceLabel = source?.displayName,
+            ready = ready,
+            statusText = status,
+        )
+        publishState { copy(translationReady = ready) }
+        if (ready && settings.translationEnabled) {
+            enqueueRecentCaptions()
         }
     }
 
@@ -687,12 +873,37 @@ class CaptionForegroundService : Service() {
             onTogglePause = { togglePauseInternal() },
             onStop = { requestStop() },
             onOpenMainApp = { openMainApp() },
+            onTranslationEnabledChange = { enabled ->
+                serviceScope.launch {
+                    app.settingsRepository.updateTranslationEnabled(enabled)
+                }
+            },
+            onTranslationTargetChange = { languageCode ->
+                serviceScope.launch {
+                    app.settingsRepository.updateTranslationTargetLanguage(languageCode)
+                }
+            },
+            onOpenTranslationSettings = { openTranslationSettings() },
         ).also { overlay = it }
 
         val captions = pipeline?.recentCaptions?.value.orEmpty()
         manager.updateSettings(settings)
         manager.updatePlaybackState(ServiceStateHolder.state.value.isPaused)
         manager.updateCaptions(captions)
+        val target = TranslationLanguage.fromCode(settings.translationTargetLanguage)
+            ?: TranslationLanguage.CHINESE
+        val source = translations.value.values.lastOrNull()?.sourceLanguage
+        manager.updateTranslationUi(
+            enabled = settings.translationEnabled,
+            targetLabel = target.displayName,
+            sourceLabel = source?.displayName,
+            ready = translationReady,
+            statusText = when {
+                !translationReady && settings.translationEnabled -> "翻译模型未就绪 · 去配置"
+                source != null -> "${source.displayName} → ${target.displayName}"
+                else -> "自动检测 → ${target.displayName}"
+            },
+        )
 
         val visible = manager.show()
         publishState {
@@ -723,6 +934,19 @@ class CaptionForegroundService : Service() {
             } ?: return
         runCatching { startActivity(launchIntent) }
             .onFailure { Log.w(TAG, "Unable to open MainActivity from overlay", it) }
+    }
+
+    private fun openTranslationSettings() {
+        val intent = Intent(this, MainActivity::class.java).apply {
+            action = MainActivity.ACTION_OPEN_TRANSLATE
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP,
+            )
+        }
+        runCatching { startActivity(intent) }
+            .onFailure { Log.w(TAG, "Unable to open translation settings", it) }
     }
 
     // endregion

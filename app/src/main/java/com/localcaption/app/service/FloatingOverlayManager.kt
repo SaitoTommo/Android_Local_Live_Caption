@@ -20,9 +20,11 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import com.localcaption.app.R
 import com.localcaption.app.asr.LiveCaption
+import com.localcaption.app.data.model.TranslationLanguage
 import com.localcaption.app.data.prefs.AppSettings
 import com.localcaption.app.data.prefs.sanitized
 import kotlin.math.abs
@@ -44,6 +46,9 @@ class FloatingOverlayManager(
     private val onStop: () -> Unit,
     private val onOpenMainApp: () -> Unit = {},
     private val onLockChange: (Boolean) -> Unit = {},
+    private val onTranslationEnabledChange: (Boolean) -> Unit = {},
+    private val onTranslationTargetChange: (String) -> Unit = {},
+    private val onOpenTranslationSettings: () -> Unit = {},
 ) {
 
     private enum class ResizeCorner {
@@ -73,6 +78,13 @@ class FloatingOverlayManager(
     private var captionsScrollView: ScrollView? = null
     private var captionsContainer: LinearLayout? = null
     private var emptyView: TextView? = null
+    private var bodyContainer: FrameLayout? = null
+    private var translationBar: LinearLayout? = null
+    private var translationTargetView: TextView? = null
+    private var translationStatusView: TextView? = null
+    private var translationSwitch: Switch? = null
+    private var languagePanel: ScrollView? = null
+    private var languagePanelContainer: LinearLayout? = null
     private val cornerHandles = mutableListOf<View>()
 
     private var layoutParams: WindowManager.LayoutParams? = null
@@ -91,6 +103,14 @@ class FloatingOverlayManager(
     private var locked = false
     private var paused = false
     private var showing = false
+
+    private var translationEnabled = false
+    private var translationTargetLabel = "中文"
+    private var translationSourceLabel: String? = null
+    private var translationReady = false
+    private var translationStatusText = ""
+    private var languagePanelVisible = false
+    private var suppressSwitchCallback = false
 
     /** `true` while the card is attached to the window manager. */
     val isShowing: Boolean
@@ -137,8 +157,13 @@ class FloatingOverlayManager(
         onMain {
             if (settings == sanitized) return@onMain
             settings = sanitized
+            translationEnabled = sanitized.translationEnabled
+            translationTargetLabel = TranslationLanguage.fromCode(
+                sanitized.translationTargetLanguage,
+            )?.displayName ?: "中文"
             applyCardBackground()
             renderCaptions()
+            renderTranslationBar()
         }
     }
 
@@ -148,6 +173,32 @@ class FloatingOverlayManager(
             if (captions == newCaptions) return@onMain
             captions = newCaptions
             renderCaptions()
+        }
+    }
+
+    /** Updates the translation bar (readiness, target, detected source, status/error). */
+    fun updateTranslationUi(
+        enabled: Boolean,
+        targetLabel: String,
+        sourceLabel: String?,
+        ready: Boolean,
+        statusText: String,
+    ) {
+        onMain {
+            if (translationEnabled == enabled &&
+                translationTargetLabel == targetLabel &&
+                translationSourceLabel == sourceLabel &&
+                translationReady == ready &&
+                translationStatusText == statusText
+            ) {
+                return@onMain
+            }
+            translationEnabled = enabled
+            translationTargetLabel = targetLabel
+            translationSourceLabel = sourceLabel
+            translationReady = ready
+            translationStatusText = statusText
+            renderTranslationBar()
         }
     }
 
@@ -220,7 +271,15 @@ class FloatingOverlayManager(
         captionsScrollView = null
         captionsContainer = null
         emptyView = null
+        bodyContainer = null
+        translationBar = null
+        translationTargetView = null
+        translationStatusView = null
+        translationSwitch = null
+        languagePanel = null
+        languagePanelContainer = null
         cornerHandles.clear()
+        languagePanelVisible = false
         minimized = false
     }
 
@@ -337,6 +396,9 @@ class FloatingOverlayManager(
 
         card.addView(header)
 
+        translationBar = buildTranslationBar()
+        card.addView(translationBar)
+
         val scrollView = ScrollView(context).apply {
             isVerticalScrollBarEnabled = true
             isFillViewport = false
@@ -359,7 +421,27 @@ class FloatingOverlayManager(
         }
         captionsContainer = container
         scrollView.addView(container)
-        card.addView(scrollView)
+
+        val body = FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f,
+            )
+        }
+        bodyContainer = body
+        scrollView.layoutParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT,
+        )
+        body.addView(scrollView)
+
+        languagePanel = buildLanguagePanel()
+        languagePanel?.let { panel ->
+            panel.visibility = View.GONE
+            body.addView(panel)
+        }
+        card.addView(body)
 
         emptyView = TextView(context).apply {
             text = EMPTY_TEXT
@@ -389,6 +471,148 @@ class FloatingOverlayManager(
         updatePauseButton()
         updateTitle(DEFAULT_TITLE)
         return root
+    }
+
+    private fun buildTranslationBar(): LinearLayout {
+        val bar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(2), dp(2), dp(2))
+        }
+        translationTargetView = TextView(context).apply {
+            text = "译: $translationTargetLabel ▾"
+            setTextColor(TEXT_COLOR)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            background = roundedBackground(HEADER_BUTTON_COLOR, 10f)
+            isClickable = true
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { marginEnd = dp(6) }
+            setOnClickListener { showLanguagePanel(!languagePanelVisible) }
+        }
+        bar.addView(translationTargetView)
+
+        translationStatusView = TextView(context).apply {
+            setTextColor(DIM_TEXT_COLOR)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(2), 0, dp(4), 0)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener { onOpenTranslationSettings() }
+        }
+        bar.addView(translationStatusView)
+
+        translationSwitch = Switch(context).apply {
+            setShowText(false)
+            isFocusable = false
+            isClickable = true
+            layoutParams = LinearLayout.LayoutParams(dp(42), dp(30))
+            setOnCheckedChangeListener { _, checked ->
+                if (!suppressSwitchCallback) onTranslationEnabledChange(checked)
+            }
+        }
+        bar.addView(translationSwitch)
+        renderTranslationBar()
+        return bar
+    }
+
+    private fun buildLanguagePanel(): ScrollView {
+        val scroll = ScrollView(context).apply {
+            isFillViewport = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            background = roundedBackground(cardColor(settings.overlayBgAlpha), 12f)
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            )
+            visibility = View.GONE
+        }
+        val list = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(4), dp(10), dp(6))
+        }
+        languagePanelContainer = list
+        scroll.addView(list)
+        renderLanguagePanel()
+        return scroll
+    }
+
+    private fun renderLanguagePanel() {
+        val list = languagePanelContainer ?: return
+        list.removeAllViews()
+        list.addView(
+            TextView(context).apply {
+                text = "翻译为"
+                setTextColor(DIM_TEXT_COLOR)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                setPadding(dp(8), dp(4), dp(8), dp(4))
+            },
+        )
+        TranslationLanguage.targets.forEach { language ->
+            val selected = language.code == settings.translationTargetLanguage
+            list.addView(
+                TextView(context).apply {
+                    text = if (selected) "✓ ${language.displayName}" else language.displayName
+                    setTextColor(if (selected) ACCENT_COLOR else TEXT_COLOR)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setPadding(dp(8), dp(5), dp(8), dp(5))
+                    isClickable = true
+                    setOnClickListener {
+                        translationTargetLabel = language.displayName
+                        onTranslationTargetChange(language.code)
+                        renderTranslationBar()
+                        showLanguagePanel(false)
+                    }
+                },
+            )
+        }
+        list.addView(
+            TextView(context).apply {
+                text = "取消"
+                setTextColor(DIM_TEXT_COLOR)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setPadding(dp(8), dp(6), dp(8), dp(4))
+                isClickable = true
+                setOnClickListener { showLanguagePanel(false) }
+            },
+        )
+    }
+
+    private fun showLanguagePanel(show: Boolean) {
+        if (languagePanelVisible == show) return
+        languagePanelVisible = show
+        captionsScrollView?.visibility = if (show) View.GONE else View.VISIBLE
+        languagePanel?.visibility = if (show) View.VISIBLE else View.GONE
+        if (show) {
+            renderLanguagePanel()
+            languagePanel?.scrollTo(0, 0)
+        } else {
+            captionsScrollView?.post { captionsScrollView?.fullScroll(View.FOCUS_DOWN) }
+        }
+    }
+
+    private fun renderTranslationBar() {
+        translationTargetView?.text = "译: $translationTargetLabel ▾"
+        translationStatusView?.text = translationStatusText.ifBlank {
+            "自动检测 → $translationTargetLabel"
+        }
+        translationStatusView?.setTextColor(
+            if (translationReady) DIM_TEXT_COLOR else WARN_COLOR,
+        )
+        translationSwitch?.let { switch ->
+            switch.isEnabled = translationReady || translationEnabled
+            if (switch.isChecked != translationEnabled) {
+                suppressSwitchCallback = true
+                switch.isChecked = translationEnabled
+                suppressSwitchCallback = false
+            }
+            switch.alpha = if (translationReady) 1f else 0.55f
+        }
     }
 
     private fun buildBubbleView(): FrameLayout {
@@ -768,25 +992,70 @@ class FloatingOverlayManager(
             )
         }
 
-        val speakerLabel = caption.speakerLabel?.takeIf { it.isNotBlank() }
-        if (speakerLabel != null) {
-            row.addView(createSpeakerBadge(speakerLabel))
+        val content = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f,
+            )
         }
 
-        row.addView(
-            TextView(context).apply {
-                text = caption.text
-                setTextColor(TEXT_COLOR)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, settings.fontSizeSp)
-                setLineSpacing(0f, LINE_SPACING_MULTIPLIER)
-                setShadowLayer(dp(3).toFloat(), 0f, dp(1).toFloat(), SHADOW_COLOR)
-                layoutParams = LinearLayout.LayoutParams(
-                    0,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    1f,
+        val speakerLabel = caption.speakerLabel?.takeIf { it.isNotBlank() }
+        if (speakerLabel != null) {
+            content.addView(createSpeakerBadge(speakerLabel))
+        }
+
+        val translated = caption.translatedText?.takeIf { it.isNotBlank() }
+        if (translated != null) {
+            content.addView(
+                TextView(context).apply {
+                    text = translated
+                    setTextColor(TEXT_COLOR)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, settings.fontSizeSp)
+                    setLineSpacing(0f, LINE_SPACING_MULTIPLIER)
+                    setShadowLayer(dp(3).toFloat(), 0f, dp(1).toFloat(), SHADOW_COLOR)
+                },
+            )
+            val sourceLabel = TranslationLanguage.fromCode(caption.sourceLanguage)?.displayName
+                ?: "原文"
+            content.addView(
+                TextView(context).apply {
+                    text = "$sourceLabel · ${caption.text}"
+                    setTextColor(DIM_TEXT_COLOR)
+                    setTextSize(
+                        TypedValue.COMPLEX_UNIT_SP,
+                        (settings.fontSizeSp * 0.68f).coerceIn(10f, 20f),
+                    )
+                    setLineSpacing(0f, LINE_SPACING_MULTIPLIER)
+                    setShadowLayer(dp(3).toFloat(), 0f, dp(1).toFloat(), SHADOW_COLOR)
+                },
+            )
+        } else {
+            content.addView(
+                TextView(context).apply {
+                    text = caption.text
+                    setTextColor(TEXT_COLOR)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, settings.fontSizeSp)
+                    setLineSpacing(0f, LINE_SPACING_MULTIPLIER)
+                    setShadowLayer(dp(3).toFloat(), 0f, dp(1).toFloat(), SHADOW_COLOR)
+                },
+            )
+            if (settings.translationEnabled && translationReady && caption.isFinal) {
+                content.addView(
+                    TextView(context).apply {
+                        text = "翻译中…"
+                        setTextColor(DIM_TEXT_COLOR)
+                        setTextSize(
+                            TypedValue.COMPLEX_UNIT_SP,
+                            (settings.fontSizeSp * 0.55f).coerceIn(9f, 16f),
+                        )
+                    },
                 )
-            },
-        )
+            }
+        }
+
+        row.addView(content)
         return row
     }
 
@@ -959,8 +1228,8 @@ class FloatingOverlayManager(
         const val CARD_CORNER_RADIUS_DP = 16f
         const val MIN_CARD_WIDTH_DP = 200
         const val MAX_LANDSCAPE_INIT_WIDTH_DP = 580
-        const val MIN_CARD_HEIGHT_DP = 96
-        const val DEFAULT_CARD_HEIGHT_DP = 136
+        const val MIN_CARD_HEIGHT_DP = 128
+        const val DEFAULT_CARD_HEIGHT_DP = 176
         const val INITIAL_BOTTOM_MARGIN_DP = 32
         const val CORNER_HANDLE_TOUCH_DP = 24
         const val AUTO_SCROLL_THRESHOLD_DP = 36
@@ -977,6 +1246,8 @@ class FloatingOverlayManager(
         val CARD_COLOR = 0xFF12151C.toInt()
         val TEXT_COLOR = 0xFFFFFFFF.toInt()
         val DIM_TEXT_COLOR = 0xFFB4BECC.toInt()
+        val WARN_COLOR = 0xFFF2A33A.toInt()
+        val ACCENT_COLOR = 0xFF2FBF8F.toInt()
         val SHADOW_COLOR = 0xAA000000.toInt()
         val CARD_STROKE_COLOR = 0x33FFFFFF
         val HEADER_BUTTON_COLOR = 0x33FFFFFF

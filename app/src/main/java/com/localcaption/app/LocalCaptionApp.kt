@@ -6,6 +6,7 @@ import com.localcaption.app.asr.ModelManager
 import com.localcaption.app.data.db.AppDatabase
 import com.localcaption.app.data.prefs.SettingsRepository
 import com.localcaption.app.data.repository.TranscriptionRepository
+import com.localcaption.app.translate.TranslationManager
 
 /**
  * Application container for the app-wide singletons.
@@ -24,12 +25,16 @@ class LocalCaptionApp : Application() {
     lateinit var modelManager: ModelManager
         private set
 
+    lateinit var translationManager: TranslationManager
+        private set
+
     override fun onCreate() {
         super.onCreate()
         database = AppDatabase.getInstance(this)
         settingsRepository = SettingsRepository(this)
         transcriptionRepository = TranscriptionRepository(database)
         modelManager = ModelManager(this)
+        translationManager = TranslationManager(this, settingsRepository)
     }
 
     companion object {
