@@ -318,16 +318,17 @@ fun LiveScreen(
             color = MaterialTheme.colorScheme.surfaceVariant,
         ) {
             Column {
-                SourceSelector(
-                    selected = settings.audioSource,
-                    enabled = !isActive && !isStopping,
-                    onSelect = { source ->
-                        scope.launch { app.settingsRepository.updateAudioSource(source) }
-                    },
-                    embedded = true,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                Text(
+                    text = "识别引擎配置",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 14.dp,
+                        bottom = 6.dp,
+                    ),
                 )
-                HorizontalDivider()
                 RecognitionControls(
                     asrModel = settings.asrModel,
                     language = settings.language,
@@ -370,6 +371,14 @@ fun LiveScreen(
                 )
             }
         }
+
+        SourceSelector(
+            selected = settings.audioSource,
+            enabled = !isActive && !isStopping,
+            onSelect = { source ->
+                scope.launch { app.settingsRepository.updateAudioSource(source) }
+            },
+        )
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -806,77 +815,86 @@ private fun RecognitionControls(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    text = "识别引擎",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.width(58.dp),
-                )
-                Box {
-                    AssistChip(
-                        onClick = { modelMenu = true },
-                        enabled = enabled,
-                        label = {
-                            Text(
-                                text = shortModelName,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = "识别引擎",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    DropdownMenu(
-                        expanded = modelMenu,
-                        onDismissRequest = { modelMenu = false },
-                    ) {
-                        AsrModelType.entries.forEach { model ->
-                            DropdownMenuItem(
-                                text = { Text(model.displayName) },
-                                onClick = {
-                                    modelMenu = false
-                                    onModelChange(model)
-                                },
-                            )
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        AssistChip(
+                            onClick = { modelMenu = true },
+                            enabled = enabled,
+                            modifier = Modifier.fillMaxWidth(),
+                            label = {
+                                Text(
+                                    text = shortModelName,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                        )
+                        DropdownMenu(
+                            expanded = modelMenu,
+                            onDismissRequest = { modelMenu = false },
+                        ) {
+                            AsrModelType.entries.forEach { model ->
+                                DropdownMenuItem(
+                                    text = { Text(model.displayName) },
+                                    onClick = {
+                                        modelMenu = false
+                                        onModelChange(model)
+                                    },
+                                )
+                            }
                         }
                     }
                 }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = "语言提示",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.width(58.dp),
-                )
-                Box {
-                    AssistChip(
-                        onClick = { languageMenu = true },
-                        enabled = enabled,
-                        label = { Text(languageLabel) },
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = "语言提示",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    DropdownMenu(
-                        expanded = languageMenu,
-                        onDismissRequest = { languageMenu = false },
-                    ) {
-                        recognitionLanguageOptions.forEach { (value, label) ->
-                            DropdownMenuItem(
-                                text = { Text(label) },
-                                onClick = {
-                                    languageMenu = false
-                                    onLanguageChange(value)
-                                },
-                            )
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        AssistChip(
+                            onClick = { languageMenu = true },
+                            enabled = enabled,
+                            modifier = Modifier.fillMaxWidth(),
+                            label = {
+                                Text(
+                                    text = languageLabel,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                        )
+                        DropdownMenu(
+                            expanded = languageMenu,
+                            onDismissRequest = { languageMenu = false },
+                        ) {
+                            recognitionLanguageOptions.forEach { (value, label) ->
+                                DropdownMenuItem(
+                                    text = { Text(label) },
+                                    onClick = {
+                                        languageMenu = false
+                                        onLanguageChange(value)
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -886,7 +904,6 @@ private fun RecognitionControls(
                     text = "识别进行中，切换将在下次开始时生效",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 66.dp),
                 )
             }
         }
