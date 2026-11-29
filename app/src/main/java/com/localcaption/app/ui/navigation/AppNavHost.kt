@@ -164,7 +164,16 @@ fun AppNavHost(
             }
 
             composable(AppRoutes.TRANSLATE) {
-                TranslationScreen()
+                TranslationScreen(
+                    onOpenHome = {
+                        navController.navigate(AppRoutes.LIVE) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                inclusive = false
+                            }
+                            launchSingleTop = true
+                        }
+                    },
+                )
             }
 
             composable(AppRoutes.MODELS) {
