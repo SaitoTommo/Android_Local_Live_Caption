@@ -478,6 +478,10 @@ class FloatingOverlayManager(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(2), dp(2), dp(2))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            )
         }
         translationTargetView = TextView(context).apply {
             text = "译: $translationTargetLabel ▾"
@@ -1041,7 +1045,11 @@ class FloatingOverlayManager(
                     setShadowLayer(dp(3).toFloat(), 0f, dp(1).toFloat(), SHADOW_COLOR)
                 },
             )
-            if (settings.translationEnabled && translationReady && caption.isFinal) {
+            if (settings.translationEnabled &&
+                translationReady &&
+                caption.isFinal &&
+                !translationStatusText.startsWith("翻译失败")
+            ) {
                 content.addView(
                     TextView(context).apply {
                         text = "翻译中…"
