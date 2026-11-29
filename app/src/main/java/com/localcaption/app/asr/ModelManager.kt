@@ -312,7 +312,7 @@ class ModelManager(
         onProgress: (DownloadProgress) -> Unit = {},
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
-            downloadInternal(spec, TaskReporter(spec.id, onProgress))
+            downloadInternal(spec, TaskReporter(spec.id, onProgress, publishState = false))
         }
     }
 
@@ -328,7 +328,7 @@ class ModelManager(
         onProgress: (DownloadProgress) -> Unit = {},
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
-            importInternal(spec, uri, TaskReporter(spec.id, onProgress))
+            importInternal(spec, uri, TaskReporter(spec.id, onProgress, publishState = false))
         }
     }
 
@@ -458,6 +458,7 @@ class ModelManager(
     private inner class TaskReporter(
         private val modelId: String,
         private val legacyProgress: ((DownloadProgress) -> Unit)? = null,
+        private val publishState: Boolean = true,
     ) {
         private var lastPhase: ModelTaskPhase? = null
         private var lastBytes = -1L
@@ -475,20 +476,22 @@ class ModelManager(
             lastPhase = phase
             lastBytes = bytesRead
 
-            val fraction = if (totalBytes > 0L) {
-                (bytesRead.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
-            } else {
-                0f
-            }
-            val task = ModelTaskState(
-                modelId = modelId,
-                phase = phase,
-                progress = fraction,
-                bytesRead = bytesRead,
-                totalBytes = totalBytes,
-            )
-            _state.update { current ->
-                current.copy(activeTasks = current.activeTasks + (modelId to task))
+            if (publishState) {
+                val fraction = if (totalBytes > 0L) {
+                    (bytesRead.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
+                val task = ModelTaskState(
+                    modelId = modelId,
+                    phase = phase,
+                    progress = fraction,
+                    bytesRead = bytesRead,
+                    totalBytes = totalBytes,
+                )
+                _state.update { current ->
+                    current.copy(activeTasks = current.activeTasks + (modelId to task))
+                }
             }
             if (phase == ModelTaskPhase.DOWNLOADING || phase == ModelTaskPhase.IMPORTING) {
                 legacyProgress?.invoke(DownloadProgress(modelId, bytesRead, totalBytes))
@@ -571,7 +574,7 @@ class ModelManager(
                             if (!entry.isFile) continue
                             val outputFile = safeChild(destination, entry.name) ?: continue
                             outputFile.parentFile?.mkdirs()
-                            FileOutputStream(outputFile).use { output -> tar.copyTo(output) }
+                            FileOutputStream(outputFile).use { output -> copyEntry(tar, output) }
                         }
                     }
                 }
@@ -593,7 +596,7 @@ class ModelManager(
                         }
                         val outputFile = safeChild(destination, entry.name) ?: continue
                         outputFile.parentFile?.mkdirs()
-                        FileOutputStream(outputFile).use { output -> zip.copyTo(output) }
+                        FileOutputStream(outputFile).use { output -> copyEntry(zip, output) }
                     }
                 }
             }
@@ -702,6 +705,20 @@ class ModelManager(
             }
         }
         onBytes(readTotal)
+    }
+
+    /**
+     * Copies one archive entry, checking for cancellation between buffers so a large
+     * `encoder.onnx` entry can still be interrupted by the user pressing 取消.
+     */
+    private suspend fun copyEntry(input: InputStream, output: OutputStream) {
+        val buffer = ByteArray(COPY_BUFFER_BYTES)
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val read = input.read(buffer)
+            if (read < 0) break
+            output.write(buffer, 0, read)
+        }
     }
 
     private fun queryDisplayName(uri: Uri): String? = runCatching {
