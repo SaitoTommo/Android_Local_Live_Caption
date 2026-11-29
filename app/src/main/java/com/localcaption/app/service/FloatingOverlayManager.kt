@@ -1073,7 +1073,7 @@ class FloatingOverlayManager(
                 ?: "原文"
             content.addView(
                 TextView(context).apply {
-                    text = "$sourceLabel · ${caption.text}"
+                    text = "$sourceLabel：${caption.text}"
                     setTextColor(DIM_TEXT_COLOR)
                     setTextSize(
                         TypedValue.COMPLEX_UNIT_SP,

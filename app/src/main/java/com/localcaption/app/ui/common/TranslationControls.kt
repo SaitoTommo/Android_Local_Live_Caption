@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.localcaption.app.data.model.TranslationLanguage
+import com.localcaption.app.translate.TranslationBackendId
 
 /**
  * Shared translation control bar for the live screen and history detail.
@@ -51,8 +52,11 @@ fun TranslationControlBar(
     actionEnabled: Boolean = true,
     onAction: (() -> Unit)? = null,
     actionProgress: Float? = null,
+    backend: TranslationBackendId? = null,
+    onBackendChange: ((TranslationBackendId) -> Unit)? = null,
 ) {
     var targetMenu by remember { mutableStateOf(false) }
+    var backendMenu by remember { mutableStateOf(false) }
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -110,7 +114,30 @@ fun TranslationControlBar(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                if (backend != null && onBackendChange != null) {
+                    Box {
+                        AssistChip(
+                            onClick = { backendMenu = true },
+                            label = { Text(backend.label) },
+                        )
+                        DropdownMenu(
+                            expanded = backendMenu,
+                            onDismissRequest = { backendMenu = false },
+                        ) {
+                            TranslationBackendId.entries.forEach { item ->
+                                DropdownMenuItem(
+                                    text = { Text(item.label) },
+                                    onClick = {
+                                        backendMenu = false
+                                        onBackendChange(item)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
                 Text(
                     text = when {
                         !ready -> statusText ?: "翻译模型未就绪"

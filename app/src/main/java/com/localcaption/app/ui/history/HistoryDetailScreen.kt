@@ -1321,7 +1321,7 @@ private fun SegmentRow(
                         },
                     )
                     Text(
-                        text = "${translation.sourceLanguage.displayName} · ${segment.text}",
+                        text = "${translation.sourceLanguage.displayName}：${segment.text}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

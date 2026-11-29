@@ -82,6 +82,7 @@ import com.localcaption.app.data.prefs.AppSettings
 import com.localcaption.app.service.CaptionForegroundService
 import com.localcaption.app.service.CaptionForegroundService.Companion.ServiceStateHolder
 import com.localcaption.app.service.CompletedSessionPrompt
+import com.localcaption.app.translate.TranslationBackendId
 import com.localcaption.app.ui.common.MetaChip
 import com.localcaption.app.ui.common.SpeakerBadge
 import com.localcaption.app.ui.common.TranslationControlBar
@@ -331,6 +332,12 @@ fun LiveScreen(
                 }
             },
             onOpenTranslation = onOpenTranslate,
+            backend = TranslationBackendId.fromKey(settings.translationBackend),
+            onBackendChange = { backend ->
+                scope.launch {
+                    app.settingsRepository.updateTranslationBackend(backend.key)
+                }
+            },
         )
 
         Row(
@@ -900,7 +907,7 @@ private fun LiveCaptionCard(
                 val sourceLabel = TranslationLanguage.fromCode(caption.sourceLanguage)
                     ?.displayName ?: "原文"
                 Text(
-                    text = "$sourceLabel · ${caption.text}",
+                    text = "$sourceLabel：${caption.text}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
