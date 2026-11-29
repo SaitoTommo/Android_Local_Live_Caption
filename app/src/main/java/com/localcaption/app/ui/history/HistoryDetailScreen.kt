@@ -227,6 +227,12 @@ fun HistoryDetailScreen(
         }
     }
 
+    LaunchedEffect(translationReady, showTranslation) {
+        if (translationReady && showTranslation && translations.size < segments.size) {
+            translateMissingSegments()
+        }
+    }
+
     val speakersMap = remember(speakers) { speakers.associate { it.id to it.label } }
     val audioFile = remember(session?.audioFilePath) {
         session?.audioFilePath?.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.isFile }

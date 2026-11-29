@@ -36,6 +36,7 @@ import com.localcaption.app.audio.SessionWavRecorder
 import com.localcaption.app.data.model.AudioSourceType
 import com.localcaption.app.data.model.TranslationLanguage
 import com.localcaption.app.data.prefs.AppSettings
+import com.localcaption.app.translate.LanguageDetector
 import com.localcaption.app.translate.TranslationBackendId
 import com.localcaption.app.translate.TranslationResult
 import java.text.SimpleDateFormat
@@ -726,7 +727,13 @@ class CaptionForegroundService : Service() {
                     sourceLanguage = result.sourceLanguage.code,
                 )
             } else {
-                caption.copy(translatedText = null, sourceLanguage = null)
+                caption.copy(
+                    translatedText = null,
+                    sourceLanguage = LanguageDetector.detect(
+                        caption.text,
+                        settings.language,
+                    ).code,
+                )
             }
         }
         overlay?.updateCaptions(merged)
@@ -795,7 +802,9 @@ class CaptionForegroundService : Service() {
             ?: TranslationLanguage.CHINESE
         val source = translations.value.values.lastOrNull()?.sourceLanguage
             ?: TranslationLanguage.fromCode(
-                pipeline?.recentCaptions?.value?.lastOrNull()?.sourceLanguage,
+                ServiceStateHolder.state.value.recentCaptions
+                    .lastOrNull { it.sourceLanguage != null }
+                    ?.sourceLanguage,
             )
         val status = when {
             translationError != null -> "翻译失败：$translationError"

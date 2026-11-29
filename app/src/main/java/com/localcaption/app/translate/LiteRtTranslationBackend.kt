@@ -220,7 +220,7 @@ class LiteRtTranslationBackend(
         target: TranslationLanguage,
     ): String = buildString {
         append("You are a professional translation engine. ")
-        append("Translate the user's text from ${source.displayName} to ${target.displayName}. ")
+        append("Translate the user's text from ${source.englishName} to ${target.englishName}. ")
         append("Output only the translation. ")
         append("Do not explain, do not add quotes, do not repeat the source text, ")
         append("and do not add notes. Preserve names, numbers, and punctuation.")
@@ -233,6 +233,9 @@ class LiteRtTranslationBackend(
             text = text.substring(thinkEnd + "</think>".length).trim()
         }
         text = text
+            .replace("<|im_end|>", "")
+            .replace("<|endoftext|>", "")
+            .replace("<|im_start|>", "")
             .removePrefix("```")
             .removeSuffix("```")
             .trim()

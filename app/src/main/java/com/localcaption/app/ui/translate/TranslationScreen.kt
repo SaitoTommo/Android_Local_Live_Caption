@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cloud
@@ -167,6 +169,18 @@ fun TranslationScreen() {
                         manager.mlKit.deletePack(source)
                         if (source != target) manager.mlKit.deletePack(target)
                         message = "已删除语言包"
+                    }
+                },
+                onDownloadPack = { language ->
+                    scope.launch {
+                        manager.mlKit.downloadPack(language)
+                        message = "语言包任务结束：${language.displayName}"
+                    }
+                },
+                onDeletePack = { language ->
+                    scope.launch {
+                        manager.mlKit.deletePack(language)
+                        message = "已删除 ${language.displayName} 语言包"
                     }
                 },
                 onUsePair = { source, target ->
@@ -341,6 +355,8 @@ private fun MlKitSection(
     error: String?,
     onDownload: (TranslationLanguage, TranslationLanguage) -> Unit,
     onDelete: (TranslationLanguage, TranslationLanguage) -> Unit,
+    onDownloadPack: (TranslationLanguage) -> Unit,
+    onDeletePack: (TranslationLanguage) -> Unit,
     onUsePair: (TranslationLanguage, TranslationLanguage) -> Unit,
     onRefresh: () -> Unit,
 ) {
@@ -439,6 +455,37 @@ private fun MlKitSection(
                             Text("下载", modifier = Modifier.padding(start = 4.dp))
                         }
                     }
+                }
+            }
+            Text(
+                text = "语言包（可单独下载，供上方目标语言使用）",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                TranslationLanguage.targets.forEach { language ->
+                    val installed = language.code in downloaded
+                    val busy = language.code in downloading
+                    AssistChip(
+                        onClick = {
+                            if (installed) onDeletePack(language) else onDownloadPack(language)
+                        },
+                        enabled = !busy && status !is BackendStatus.Unsupported,
+                        label = {
+                            Text(
+                                when {
+                                    busy -> "${language.displayName}…"
+                                    installed -> "${language.displayName} ✓"
+                                    else -> "${language.displayName} ↓"
+                                },
+                            )
+                        },
+                    )
                 }
             }
         }

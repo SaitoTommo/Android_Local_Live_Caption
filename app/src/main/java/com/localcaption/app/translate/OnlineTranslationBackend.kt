@@ -170,7 +170,7 @@ class OnlineTranslationBackend(
         }
         val prompt = buildString {
             append("You are a professional translation engine. ")
-            append("Translate from ${source.displayName} to ${target.displayName}. ")
+            append("Translate from ${source.englishName} to ${target.englishName}. ")
             append("Output only the translation, without explanations, quotes, or notes. ")
             append("Preserve names, numbers, and punctuation.")
         }
@@ -275,6 +275,8 @@ class OnlineTranslationBackend(
             text = text.substring(thinkEnd + "</think>".length).trim()
         }
         return text
+            .replace("<|im_end|>", "")
+            .replace("<|endoftext|>", "")
             .removeSurrounding("\"")
             .trim()
             .removePrefix("译文：")
