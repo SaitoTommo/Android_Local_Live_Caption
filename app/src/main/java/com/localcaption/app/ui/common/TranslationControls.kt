@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,13 +55,14 @@ fun TranslationControlBar(
     actionProgress: Float? = null,
     backend: TranslationBackendId? = null,
     onBackendChange: ((TranslationBackendId) -> Unit)? = null,
+    embedded: Boolean = false,
 ) {
     var targetMenu by remember { mutableStateOf(false) }
     var backendMenu by remember { mutableStateOf(false) }
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = if (embedded) RoundedCornerShape(0.dp) else RoundedCornerShape(16.dp),
+        color = if (embedded) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant,
     ) {
         Column(
             modifier = Modifier

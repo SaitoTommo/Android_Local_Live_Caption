@@ -41,11 +41,14 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -65,8 +68,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -76,6 +81,7 @@ import com.localcaption.app.R
 import com.localcaption.app.asr.InferenceTelemetry
 import com.localcaption.app.asr.LiveCaption
 import com.localcaption.app.asr.SherpaOnnxBridge
+import com.localcaption.app.data.model.AsrModelType
 import com.localcaption.app.data.model.AudioSourceType
 import com.localcaption.app.data.model.TranslationLanguage
 import com.localcaption.app.data.prefs.AppSettings
@@ -288,14 +294,6 @@ fun LiveScreen(
             onOpenModels = onOpenModels,
         )
 
-        SourceSelector(
-            selected = settings.audioSource,
-            enabled = !isActive && !isStopping,
-            onSelect = { source ->
-                scope.launch { app.settingsRepository.updateAudioSource(source) }
-            },
-        )
-
         val targetLanguage = TranslationLanguage.fromCode(settings.translationTargetLanguage)
             ?: TranslationLanguage.CHINESE
         val translationReady by produceState(
@@ -313,32 +311,65 @@ fun LiveScreen(
             .firstOrNull { it.sourceLanguage != null }
             ?.sourceLanguage
             ?.let { TranslationLanguage.fromCode(it) }
-        TranslationControlBar(
-            enabled = settings.translationEnabled,
-            ready = translationReady,
-            target = targetLanguage,
-            sourceLabel = latestSource?.displayName,
-            statusText = serviceState.translationError ?: if (!translationReady) {
-                "未安装或未配置当前翻译引擎"
-            } else {
-                null
-            },
-            onEnabledChange = { enabled ->
-                scope.launch { app.settingsRepository.updateTranslationEnabled(enabled) }
-            },
-            onTargetChange = { language ->
-                scope.launch {
-                    app.settingsRepository.updateTranslationTargetLanguage(language.code)
-                }
-            },
-            onOpenTranslation = onOpenTranslate,
-            backend = TranslationBackendId.fromKey(settings.translationBackend),
-            onBackendChange = { backend ->
-                scope.launch {
-                    app.settingsRepository.updateTranslationBackend(backend.key)
-                }
-            },
-        )
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+        ) {
+            Column {
+                SourceSelector(
+                    selected = settings.audioSource,
+                    enabled = !isActive && !isStopping,
+                    onSelect = { source ->
+                        scope.launch { app.settingsRepository.updateAudioSource(source) }
+                    },
+                    embedded = true,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+                HorizontalDivider()
+                RecognitionControls(
+                    asrModel = settings.asrModel,
+                    language = settings.language,
+                    enabled = !isActive && !isStopping,
+                    onModelChange = { model ->
+                        scope.launch { app.settingsRepository.updateAsrModel(model) }
+                    },
+                    onLanguageChange = { language ->
+                        scope.launch { app.settingsRepository.updateLanguage(language) }
+                    },
+                    embedded = true,
+                )
+                HorizontalDivider()
+                TranslationControlBar(
+                    enabled = settings.translationEnabled,
+                    ready = translationReady,
+                    target = targetLanguage,
+                    sourceLabel = latestSource?.displayName,
+                    statusText = serviceState.translationError ?: if (!translationReady) {
+                        "未安装或未配置当前翻译引擎"
+                    } else {
+                        null
+                    },
+                    onEnabledChange = { enabled ->
+                        scope.launch { app.settingsRepository.updateTranslationEnabled(enabled) }
+                    },
+                    onTargetChange = { language ->
+                        scope.launch {
+                            app.settingsRepository.updateTranslationTargetLanguage(language.code)
+                        }
+                    },
+                    onOpenTranslation = onOpenTranslate,
+                    backend = TranslationBackendId.fromKey(settings.translationBackend),
+                    onBackendChange = { backend ->
+                        scope.launch {
+                            app.settingsRepository.updateTranslationBackend(backend.key)
+                        }
+                    },
+                    embedded = true,
+                )
+            }
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -741,16 +772,139 @@ private fun SaveSessionDialog(
     )
 }
 
+private val recognitionLanguageOptions = listOf(
+    "auto" to "自动",
+    "zh" to "中文",
+    "en" to "English",
+    "ja" to "日本語",
+    "ko" to "한국어",
+    "yue" to "粤语",
+)
+
+@Composable
+private fun RecognitionControls(
+    asrModel: AsrModelType,
+    language: String,
+    enabled: Boolean,
+    onModelChange: (AsrModelType) -> Unit,
+    onLanguageChange: (String) -> Unit,
+    embedded: Boolean = false,
+) {
+    var modelMenu by remember { mutableStateOf(false) }
+    var languageMenu by remember { mutableStateOf(false) }
+    val shortModelName = asrModel.displayName.substringBefore(" (")
+    val languageLabel = recognitionLanguageOptions
+        .firstOrNull { it.first == language }
+        ?.second
+        ?: language
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = if (embedded) RoundedCornerShape(0.dp) else RoundedCornerShape(16.dp),
+        color = if (embedded) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "识别引擎",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.width(58.dp),
+                )
+                Box {
+                    AssistChip(
+                        onClick = { modelMenu = true },
+                        enabled = enabled,
+                        label = {
+                            Text(
+                                text = shortModelName,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                    )
+                    DropdownMenu(
+                        expanded = modelMenu,
+                        onDismissRequest = { modelMenu = false },
+                    ) {
+                        AsrModelType.entries.forEach { model ->
+                            DropdownMenuItem(
+                                text = { Text(model.displayName) },
+                                onClick = {
+                                    modelMenu = false
+                                    onModelChange(model)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "语言提示",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.width(58.dp),
+                )
+                Box {
+                    AssistChip(
+                        onClick = { languageMenu = true },
+                        enabled = enabled,
+                        label = { Text(languageLabel) },
+                    )
+                    DropdownMenu(
+                        expanded = languageMenu,
+                        onDismissRequest = { languageMenu = false },
+                    ) {
+                        recognitionLanguageOptions.forEach { (value, label) ->
+                            DropdownMenuItem(
+                                text = { Text(label) },
+                                onClick = {
+                                    languageMenu = false
+                                    onLanguageChange(value)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            if (!enabled) {
+                Text(
+                    text = "识别进行中，切换将在下次开始时生效",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 66.dp),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun SourceSelector(
     selected: AudioSourceType,
     enabled: Boolean,
     onSelect: (AudioSourceType) -> Unit,
+    modifier: Modifier = Modifier,
+    embedded: Boolean = false,
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = if (embedded) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant,
     ) {
         Row(
             modifier = Modifier
