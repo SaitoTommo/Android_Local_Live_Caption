@@ -17,6 +17,10 @@ class SpeechSegment(
     val samples: FloatArray,
     val startMs: Long,
     val endMs: Long,
+    /** Exact first sample index in the capture session, `-1` when unknown. */
+    val startSample: Long = -1L,
+    /** Exact one-past-the-end sample index in the capture session, `-1` when unknown. */
+    val endSample: Long = -1L,
 ) {
     val durationMs: Long
         get() = endMs - startMs
@@ -97,6 +101,13 @@ class VadSegmenter(
     private var sileroContinuousSpeechSamples = 0L
     private var sileroFailureLogged = false
 
+    @Volatile
+    private var speechActive = false
+
+    /** `true` when the most recent VAD frame(s) still contain active speech. */
+    val isSpeechActive: Boolean
+        get() = speechActive
+
     /** `true` when the Silero model drove segmentation for this instance. */
     val usingSilero: Boolean
         get() = vadHandle != null
@@ -156,6 +167,7 @@ class VadSegmenter(
         sileroProcessedSamples = 0L
         sileroContinuousSpeechSamples = 0L
         sileroFailureLogged = false
+        speechActive = false
         runCatching { vadHandle?.reset() }
     }
 
@@ -178,6 +190,7 @@ class VadSegmenter(
             }
         }
         val drained = drainSilero(handle, sileroProcessedSamples).toMutableList()
+        speechActive = runCatching { handle.isSpeechDetected() }.getOrDefault(false)
         if (drained.isNotEmpty()) {
             sileroContinuousSpeechSamples = 0L
         } else if (sileroContinuousSpeechSamples >= maxSamplesPerSegment) {
@@ -264,7 +277,7 @@ class VadSegmenter(
             val startMs = pieceStart * 1000L / sampleRate
             val endMs = pieceEnd * 1000L / sampleRate
             if (endMs - startMs >= minSpeechDurationMs) {
-                out += SpeechSegment(piece, startMs, endMs)
+                out += SpeechSegment(piece, startMs, endMs, pieceStart, pieceEnd)
                 lastEmittedEndSample = max(lastEmittedEndSample, pieceEnd)
             }
             offset += splitLength
@@ -356,6 +369,8 @@ class VadSegmenter(
                         samples = all.copyOfRange(0, splitLength),
                         startMs = segmentStartSample * 1000L / sampleRate,
                         endMs = actualEndSample * 1000L / sampleRate,
+                        startSample = segmentStartSample,
+                        endSample = actualEndSample,
                     )
                     lastEmittedEndSample = max(lastEmittedEndSample, actualEndSample)
                 }
@@ -372,6 +387,7 @@ class VadSegmenter(
         }
 
         processedSamples += frameSize
+        speechActive = voiced
     }
 
     private fun emitSegment(
@@ -389,6 +405,8 @@ class VadSegmenter(
                 samples = pending.toFloatArray(sampleCount),
                 startMs = startSample * 1000L / sampleRate,
                 endMs = actualEndSample * 1000L / sampleRate,
+                startSample = startSample,
+                endSample = actualEndSample,
             )
             lastEmittedEndSample = max(lastEmittedEndSample, actualEndSample)
         }

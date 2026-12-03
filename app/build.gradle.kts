@@ -68,7 +68,8 @@ ksp {
 }
 
 dependencies {
-    // Local ASR native packages (sherpa-onnx etc.)
+    // Local native packages: sherpa-onnx AAR + the reproducible ONNX Runtime 1.28.2
+    // Java/JNI-only bridge AAR (no libonnxruntime.so; sherpa supplies the single core).
     implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.jar", "*.aar"))))
 
     implementation(libs.androidx.core.ktx)
@@ -96,10 +97,19 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.commons.compress)
 
+    // The ONNX Runtime Java/JNI bridge is a local, reproducible AAR made from the
+    // official 1.28.2 Android package by tools/make_onnxruntime_jni_aar.py.
+    // It intentionally excludes libonnxruntime.so; the single 1.28.2 core is the one
+    // already shipped inside sherpa-onnx-2.0.2.aar.
+
     // On-device translation backends (optional, independent of the sherpa-onnx ASR stack).
     implementation(libs.mlkit.translate)
     implementation(libs.litertlm.android)
     implementation(libs.androidx.security.crypto)
 
     testImplementation(libs.junit)
+    androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.rules)
+    androidTestImplementation(libs.androidx.test.ext.junit)
 }

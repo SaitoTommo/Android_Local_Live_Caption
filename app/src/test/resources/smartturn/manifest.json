@@ -1,0 +1,52 @@
+{
+  "source": {
+    "pipecat": "https://raw.githubusercontent.com/pipecat-ai/pipecat/main/src/pipecat/audio/turn/smart_turn/_whisper_features.py",
+    "model": "https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/f766f81d3cfdf7737ac64aad813d91bbfd56bf93/smart-turn-v3.2-cpu.onnx",
+    "model_sha256": "2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f",
+    "generated_utc": "2026-12-03",
+    "notes": "features computed by official Pipecat _whisper_features.compute_whisper_log_mel_features; probabilities by official ONNX model. Audio: synthetic plus Windows SAPI Zira TTS."
+  },
+  "cases": {
+    "silence": {
+      "probability": 0.9870367050170898,
+      "prediction": 1,
+      "input_sha256": "2d4da04b861bb9dbe77c871415931785a18138d6db035f1bbcd0cf8277c6fc23",
+      "features_sha256": "c4a1d90bbbdc1c49cf89b8f73360019b1b0fe01ae48a9dfd6fc2c4a3228b8859"
+    },
+    "tone": {
+      "probability": 0.8050150871276855,
+      "prediction": 1,
+      "input_sha256": "d6d60f0defb0f4f14f89e9212d7296f3ffa26f509439e3908478983cae627d3e",
+      "features_sha256": "fe2f284224513e220be95af28057f4254db17fd8caf3a6fc599c5eb8c17b6b70"
+    },
+    "speech_full": {
+      "probability": 0.9801466464996338,
+      "prediction": 1,
+      "input_sha256": "41f60055f6553e318a591c05be84ddf9f829e7b4b04ea1abcb779f70d7da7e90",
+      "features_sha256": "8a4af94585586f2138c8967cbed66eaaa782ad08d58445e52e4238ed52948cae"
+    },
+    "speech_early": {
+      "probability": 0.007809102535247803,
+      "prediction": 0,
+      "input_sha256": "42e7b74f907bc9031ef6a356b0827b556f356f7ac952321f2a35f4155ae25048",
+      "features_sha256": "8af3154959570ac7208728928737a6ec10cff0cba97c95f556a1aba962a49e41"
+    },
+    "synthetic": {
+      "probability": 0.04772377014160156,
+      "prediction": 0,
+      "input_sha256": "8ece8c2a81f8fd285ea481f0d5bf7448f38b4ea7a62954d36afb55931ae250d4",
+      "features_sha256": "aecd392f58c9e210618d6b78cdccecd0507df4397d9181c332e54968a647756c"
+    },
+    "speech_tail": {
+      "probability": 0.975929319858551,
+      "prediction": 1,
+      "input_sha256": "a6256ad2a9ac10df5baddf967744dfdb4b51a781cf8a90bea47e40dfa16655d1",
+      "features_sha256": "8d7c7f2b3833af6d644393e6c9c0401d0fffc271dcde24be44ff4f3dc42a7581"
+    }
+  },
+  "short_tone": {
+    "samples": 16000,
+    "features_sha256": "9746ef4562776cfc66f01c1c6a1dc719172172e6ea28ecf8299a9e353dd888b9",
+    "input_sha256": "d713b94a5ccf6a459dbde9b9fddf5e7c7f78af2a9ffc862fda45337a0bbd9f06"
+  }
+}

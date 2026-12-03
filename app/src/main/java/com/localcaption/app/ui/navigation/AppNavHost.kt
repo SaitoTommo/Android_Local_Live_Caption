@@ -27,6 +27,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.localcaption.app.ui.history.HistoryDetailScreen
 import com.localcaption.app.ui.history.HistoryListScreen
+import com.localcaption.app.ui.licenses.OssLicensesScreen
 import com.localcaption.app.ui.live.LiveScreen
 import com.localcaption.app.ui.models.ModelManagerScreen
 import com.localcaption.app.ui.settings.SettingsScreen
@@ -39,6 +40,7 @@ object AppRoutes {
     const val TRANSLATE = "translate"
     const val MODELS = "models"
     const val SETTINGS = "settings"
+    const val LICENSES = "licenses"
 
     /** HistoryDetail route pattern; the concrete route is built by [historyDetail]. */
     const val HISTORY_DETAIL = "history/{sessionId}"
@@ -47,7 +49,7 @@ object AppRoutes {
     fun historyDetail(sessionId: Long): String = "history/$sessionId"
 }
 
-/** The four top level destinations shown in the bottom navigation bar. */
+/** The five top level destinations shown in the bottom navigation bar. */
 private enum class TopLevelDestination(
     val route: String,
     val label: String,
@@ -61,7 +63,8 @@ private enum class TopLevelDestination(
 }
 
 /**
- * Root navigation graph: a four tab bottom bar plus the session detail screen.
+ * Root navigation graph: a five tab bottom bar plus the session detail and open-source
+ * licenses screens.
  *
  * The bottom bar is hidden on [AppRoutes.HISTORY_DETAIL] so the detail screen owns the
  * full height of the window.
@@ -181,7 +184,24 @@ fun AppNavHost(
             }
 
             composable(AppRoutes.SETTINGS) {
-                SettingsScreen()
+                SettingsScreen(
+                    onOpenModels = {
+                        navController.navigate(AppRoutes.MODELS) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onOpenLicenses = {
+                        navController.navigate(AppRoutes.LICENSES) {
+                            launchSingleTop = true
+                        }
+                    },
+                )
+            }
+
+            composable(AppRoutes.LICENSES) {
+                OssLicensesScreen(
+                    onBack = { navController.popBackStack() },
+                )
             }
 
             composable(

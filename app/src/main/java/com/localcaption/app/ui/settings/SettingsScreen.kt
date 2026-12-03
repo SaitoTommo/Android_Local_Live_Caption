@@ -22,6 +22,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -46,12 +48,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.localcaption.app.asr.smartturn.SmartTurnOrtBackend
 import com.localcaption.app.data.model.AsrModelType
 import com.localcaption.app.data.model.AudioSourceType
 import com.localcaption.app.data.prefs.AppSettings
@@ -72,13 +76,17 @@ private val languageOptions = listOf(
 
 /** All user facing preferences, persisted immediately (sliders on release). */
 @Composable
-fun SettingsScreen() {
+fun SettingsScreen(
+    onOpenModels: () -> Unit = {},
+    onOpenLicenses: () -> Unit = {},
+) {
     val context = LocalContext.current
     val app = rememberAppContainer()
     val scope = rememberCoroutineScope()
 
     val stored by app.settingsRepository.settings
         .collectAsStateWithLifecycle(initialValue = AppSettings.DEFAULTS)
+    val modelState by app.modelManager.state.collectAsStateWithLifecycle()
 
     // Permission state is re-read on every resume, which covers returning from the
     // system permission/battery screens.
@@ -89,6 +97,15 @@ fun SettingsScreen() {
     val batteryExempt = remember(permissionKey) {
         val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
         powerManager?.isIgnoringBatteryOptimizations(context.packageName) == true
+    }
+    val smartTurnInstalled = remember(permissionKey, modelState.installedIds) {
+        app.modelManager.isSmartTurnInstalled()
+    }
+    val smartTurnRuntimeAvailable = remember(permissionKey) {
+        SmartTurnOrtBackend.isRuntimeAvailable()
+    }
+    val sileroInstalled = remember(permissionKey, modelState.installedIds) {
+        app.modelManager.sileroVadFile() != null
     }
 
     fun openOverlayPermission() {
@@ -276,103 +293,109 @@ fun SettingsScreen() {
             )
         }
 
-        SettingsSection("断句 (VAD)") {
-            SliderRow(
-                title = "人声检测阈值（抗 BGM）",
-                valueText = String.format(Locale.US, "%.2f", current.vadThreshold),
-                value = current.vadThreshold,
-                valueRange = 0.25f..0.85f,
-                onValueChange = {
-                    preview(current.copy(vadThreshold = it))
+        SettingsSection("智能断句") {
+            val semanticOn = current.semanticEndpointEnabled
+            val semanticStatusText = when {
+                !semanticOn -> "已关闭，使用 Silero 静音断句"
+                !smartTurnInstalled -> "缺少 Smart Turn v3.2 模型"
+                !smartTurnRuntimeAvailable -> "缺少 ONNX Runtime 运行时"
+                !sileroInstalled -> "缺少 Silero VAD，语义断句将回退"
+                current.smartTurnNnapiEnabled -> "已启用 · 请求 NNAPI 会话（可能含 CPU 算子）"
+                else -> "已启用 · CPU"
+            }
+            SwitchRow(
+                title = "语义断句（Smart Turn）",
+                subtitle = "$semanticStatusText。模型、运行时与 Silero 均可用时生效；在停顿后确认是否真正说完。",
+                checked = semanticOn,
+                onCheckedChange = { enabled ->
+                    persist(current.copy(semanticEndpointEnabled = enabled))
                 },
-                onValueChangeFinished = { commit() },
-                inputValue = String.format(Locale.US, "%.2f", current.vadThreshold),
-                inputUnit = "",
-                inputRangeHint = "范围：0.20 – 0.90（视频有 BGM 不出字时建议调至 0.60–0.75）",
-                isDecimal = true,
-                onDirectInput = { typed ->
-                    persist(current.copy(vadThreshold = typed.coerceIn(0.20f, 0.90f)))
+            )
+            if (semanticOn && (!smartTurnInstalled || !smartTurnRuntimeAvailable || !sileroInstalled)) {
+                TextButton(
+                    onClick = onOpenModels,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        horizontal = 0.dp,
+                        vertical = 0.dp,
+                    ),
+                ) {
+                    Text(
+                        text = when {
+                            !smartTurnInstalled -> "去识别引擎页下载 Smart Turn 模型"
+                            !sileroInstalled -> "去识别引擎页安装 Silero VAD"
+                            else -> "查看模型与运行时状态"
+                        },
+                    )
+                }
+            }
+            SwitchRow(
+                title = "NPU 加速（NNAPI）",
+                subtitle = if (semanticOn) {
+                    "仅加速 Smart Turn，与识别模型的 NNAPI 开关独立；默认关闭，初始化或运行失败会自动回退 CPU。"
+                } else {
+                    "开启语义断句后可选择；仅影响 Smart Turn，失败自动回退 CPU。"
+                },
+                checked = current.smartTurnNnapiEnabled,
+                enabled = semanticOn,
+                onCheckedChange = { enabled ->
+                    persist(current.copy(smartTurnNnapiEnabled = enabled))
                 },
             )
             Text(
-                text = "视频有持续 BGM 背景音乐导致长时间不出字时，可适当调高此阈值（如 0.60–0.75）过滤音乐，并将下方「单句最长时长」调短至 4–6 秒。",
+                text = "设置与模型变更会在下一次开始字幕会话时生效，当前会话不会中途切换。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            SliderRow(
-                title = "静音断句时长",
-                valueText = "${current.vadSilenceMs} ms",
-                value = current.vadSilenceMs.toFloat(),
-                valueRange = 100f..500f,
-                onValueChange = {
-                    preview(current.copy(vadSilenceMs = it.roundToInt()))
-                },
-                onValueChangeFinished = { commit() },
-                inputValue = "${current.vadSilenceMs}",
-                inputUnit = "ms",
-                inputRangeHint = "滑块 100–500 ms，手动输入支持 ${AppSettings.MIN_VAD_SILENCE_MS}–${AppSettings.MAX_VAD_SILENCE_MS} ms",
-                onDirectInput = { typed ->
-                    persist(
-                        current.copy(
-                            vadSilenceMs = typed.roundToInt().coerceIn(
-                                AppSettings.MIN_VAD_SILENCE_MS,
-                                AppSettings.MAX_VAD_SILENCE_MS,
-                            ),
-                        ),
-                    )
-                },
-            )
-            SliderRow(
-                title = "句首回溯比例（前段空白占比）",
-                valueText = "${(current.preRollSilenceRatio * 100).roundToInt()}%",
-                value = current.preRollSilenceRatio,
-                valueRange = 0f..1f,
-                onValueChange = {
-                    preview(current.copy(preRollSilenceRatio = it))
-                },
-                onValueChangeFinished = { commit() },
-                inputValue = "${(current.preRollSilenceRatio * 100).roundToInt()}",
-                inputUnit = "%",
-                inputRangeHint = "范围：0 – 100 %",
-                onDirectInput = { typed ->
-                    persist(
-                        current.copy(
-                            preRollSilenceRatio = (typed / 100f).coerceIn(0f, 1f),
-                        ),
-                    )
-                },
-            )
-            Text(
-                text = "按当前句前方空白间隔的比例回溯音频（上限 180 ms）以保留开头清辅音；调为 0% 则完全关闭回溯。点击任意数值可直接手动输入。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            SliderRow(
-                title = "单句最长时长",
-                valueText = String.format(
-                    Locale.US,
-                    "%.1f s",
-                    current.maxSegmentDurationMs / 1000f,
-                ),
-                value = current.maxSegmentDurationMs.toFloat(),
-                valueRange = AppSettings.MIN_SEGMENT_DURATION_MS.toFloat()..
-                    AppSettings.MAX_SEGMENT_DURATION_MS.toFloat(),
-                onValueChange = {
-                    preview(current.copy(maxSegmentDurationMs = it.roundToInt()))
-                },
-                onValueChangeFinished = { commit() },
-                inputValue = String.format(Locale.US, "%.1f", current.maxSegmentDurationMs / 1000f),
-                inputUnit = "s",
-                inputRangeHint = "范围：${AppSettings.MIN_SEGMENT_DURATION_MS / 1000} – ${AppSettings.MAX_SEGMENT_DURATION_MS / 1000} s",
-                isDecimal = true,
-                onDirectInput = { typed ->
-                    val ms = (typed * 1000f).roundToInt().coerceIn(
-                        AppSettings.MIN_SEGMENT_DURATION_MS,
-                        AppSettings.MAX_SEGMENT_DURATION_MS,
-                    )
-                    persist(current.copy(maxSegmentDurationMs = ms))
-                },
-            )
+
+            var advancedExpanded by remember { mutableStateOf(false) }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { advancedExpanded = !advancedExpanded }
+                    .padding(top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "高级设置",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    imageVector = if (advancedExpanded) {
+                        Icons.Filled.ExpandLess
+                    } else {
+                        Icons.Filled.ExpandMore
+                    },
+                    contentDescription = if (advancedExpanded) "收起高级设置" else "展开高级设置",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            if (advancedExpanded) {
+                SliderRow(
+                    title = "人声检测阈值（抗 BGM）",
+                    valueText = String.format(Locale.US, "%.2f", current.vadThreshold),
+                    value = current.vadThreshold,
+                    valueRange = 0.20f..0.90f,
+                    onValueChange = {
+                        preview(current.copy(vadThreshold = it))
+                    },
+                    onValueChangeFinished = { commit() },
+                    inputValue = String.format(Locale.US, "%.2f", current.vadThreshold),
+                    inputUnit = "",
+                    inputRangeHint = "范围：0.20 – 0.90（视频有 BGM 不出字时建议调至 0.60–0.75）",
+                    isDecimal = true,
+                    onDirectInput = { typed ->
+                        persist(current.copy(vadThreshold = typed.coerceIn(0.20f, 0.90f)))
+                    },
+                )
+                Text(
+                    text = "视频有持续 BGM 导致长时间不出字时，可适当调高此阈值（如 0.60–0.75）过滤音乐。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
 
         SettingsSection("悬浮字幕") {
@@ -455,6 +478,21 @@ fun SettingsScreen() {
                 subtitle = "仅影响 TXT 导出，SRT 始终带时间轴",
                 checked = current.exportIncludeTimestamps,
                 onCheckedChange = { persist(current.copy(exportIncludeTimestamps = it)) },
+            )
+        }
+
+        SettingsSection("关于") {
+            OutlinedButton(
+                onClick = onOpenLicenses,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("开源软件与许可")
+            }
+            Text(
+                text = "查看应用实际集成或下载的模型、推理运行时与开源库，以及各自的项目来源和许可证。" +
+                    "ML Kit 等闭源服务会单独标注。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
 
@@ -588,11 +626,13 @@ private fun SwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     subtitle: String? = null,
+    enabled: Boolean = true,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
+            .alpha(if (enabled) 1f else 0.55f)
+            .clickable(enabled = enabled) { onCheckedChange(!checked) }
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -606,7 +646,11 @@ private fun SwitchRow(
                 )
             }
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(
+            checked = checked,
+            enabled = enabled,
+            onCheckedChange = onCheckedChange,
+        )
     }
 }
 

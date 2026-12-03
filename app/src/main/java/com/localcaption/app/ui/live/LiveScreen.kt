@@ -110,9 +110,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.localcaption.app.R
+import com.localcaption.app.asr.AudioPipelineDiagnostics
 import com.localcaption.app.asr.InferenceTelemetry
 import com.localcaption.app.asr.LiveCaption
 import com.localcaption.app.asr.SherpaOnnxBridge
+import com.localcaption.app.asr.smartturn.SmartTurnStatus
+import com.localcaption.app.asr.smartturn.SmartTurnTelemetry
 import com.localcaption.app.data.model.AsrModelType
 import com.localcaption.app.data.model.AudioSourceType
 import com.localcaption.app.data.model.TranslationLanguage
@@ -161,6 +164,10 @@ fun LiveScreen(
         app.modelManager.isInstalled(settings.asrModel)
     }
     val nativeAvailable = remember(checkKey) { SherpaOnnxBridge.isAvailable }
+    val smartTurnInstalled = remember(checkKey) { app.modelManager.isSmartTurnInstalled() }
+    val smartTurnRuntimeAvailable = remember(checkKey) {
+        com.localcaption.app.asr.smartturn.SmartTurnOrtBackend.isRuntimeAvailable()
+    }
 
     var hint by remember { mutableStateOf<String?>(null) }
     var pendingSource by remember { mutableStateOf<AudioSourceType?>(null) }
@@ -313,20 +320,20 @@ fun LiveScreen(
         ?.sourceLanguage
         ?.let { TranslationLanguage.fromCode(it) }
 
-    val hardwareLabel = when {
-        !nativeAvailable -> "引擎未就绪"
-        isActive && !isInitializing -> when {
-            serviceState.telemetry.activeProvider == AppSettings.PROVIDER_NNAPI -> "NPU"
-            serviceState.telemetry.fellBackFromNnapi -> "CPU 回退"
-            else -> "CPU"
-        }
-        settings.executionProvider == AppSettings.PROVIDER_NNAPI -> "NPU"
-        else -> "CPU"
-    }
-    val hardwareIsError = !nativeAvailable ||
-        (isActive && !isInitializing && serviceState.telemetry.fellBackFromNnapi)
-    val hardwareIsNpuActive = isActive && !isInitializing &&
-        serviceState.telemetry.activeProvider == AppSettings.PROVIDER_NNAPI
+    val asrRuntime = resolveAsrRuntime(
+        isActive = isActive,
+        isInitializing = isInitializing,
+        telemetry = serviceState.telemetry,
+        nativeAvailable = nativeAvailable,
+    )
+    val smartTurnRuntime = resolveSmartTurnRuntime(
+        settings = settings,
+        modelInstalled = smartTurnInstalled,
+        runtimeAvailable = smartTurnRuntimeAvailable,
+        isActive = isActive,
+        isInitializing = isInitializing,
+        telemetry = serviceState.smartTurnTelemetry,
+    )
 
     val resolvedStatusMessage = serviceState.statusMessage.ifBlank {
         when {
@@ -370,9 +377,10 @@ fun LiveScreen(
                 isPaused = serviceState.isPaused,
                 audioLevel = serviceState.audioLevel,
                 telemetry = serviceState.telemetry,
-                hardwareLabel = hardwareLabel,
-                hardwareIsError = hardwareIsError,
-                hardwareIsNpuActive = hardwareIsNpuActive,
+                smartTurnTelemetry = serviceState.smartTurnTelemetry,
+                diagnostics = serviceState.diagnostics,
+                asrRuntime = asrRuntime,
+                smartTurnRuntime = smartTurnRuntime,
             )
         }
 
@@ -383,9 +391,8 @@ fun LiveScreen(
             asrModel = settings.asrModel,
             language = settings.language,
             asrControlsEnabled = !isActive && !isStopping,
-            hardwareLabel = hardwareLabel,
-            hardwareIsError = hardwareIsError,
-            hardwareIsNpuActive = hardwareIsNpuActive,
+            asrRuntime = asrRuntime,
+            smartTurnRuntime = smartTurnRuntime,
             translationEnabled = settings.translationEnabled,
             translationReady = translationReady,
             targetLanguage = targetLanguage,
@@ -479,6 +486,68 @@ fun LiveScreen(
 }
 
 // region Upstream state helpers
+
+private data class RuntimeBadge(
+    val label: String,
+    val isError: Boolean = false,
+    val isNpuActive: Boolean = false,
+)
+
+private fun resolveAsrRuntime(
+    isActive: Boolean,
+    isInitializing: Boolean,
+    telemetry: InferenceTelemetry,
+    nativeAvailable: Boolean,
+): RuntimeBadge {
+    if (!nativeAvailable) return RuntimeBadge("ASR 未就绪", isError = true)
+    if (!isActive) return RuntimeBadge("ASR 待启动")
+    if (isInitializing) return RuntimeBadge("ASR 加载中")
+    return when {
+        telemetry.activeProvider == AppSettings.PROVIDER_NNAPI ->
+            RuntimeBadge("ASR NNAPI", isNpuActive = true)
+
+        telemetry.fellBackFromNnapi -> RuntimeBadge("ASR CPU 回退", isError = true)
+        else -> RuntimeBadge("ASR CPU")
+    }
+}
+
+private fun resolveSmartTurnRuntime(
+    settings: AppSettings,
+    modelInstalled: Boolean,
+    runtimeAvailable: Boolean,
+    isActive: Boolean,
+    isInitializing: Boolean,
+    telemetry: SmartTurnTelemetry,
+): RuntimeBadge {
+    if (!isActive) {
+        return when {
+            !settings.semanticEndpointEnabled -> RuntimeBadge("断句 未启用")
+            !modelInstalled -> RuntimeBadge("断句 缺模型", isError = true)
+            !runtimeAvailable -> RuntimeBadge("断句 缺运行时", isError = true)
+            else -> RuntimeBadge("断句 待启动")
+        }
+    }
+    if (isInitializing) return RuntimeBadge("断句 加载中")
+    return when (telemetry.status) {
+        SmartTurnStatus.DISABLED -> RuntimeBadge("断句 未启用")
+        SmartTurnStatus.MODEL_MISSING -> RuntimeBadge("断句 缺模型", isError = true)
+        SmartTurnStatus.RUNTIME_MISSING -> RuntimeBadge("断句 缺运行时", isError = true)
+        SmartTurnStatus.SILERO_MISSING,
+        SmartTurnStatus.FALLBACK,
+        -> RuntimeBadge("断句 回退", isError = true)
+
+        SmartTurnStatus.READY,
+        SmartTurnStatus.RUNNING,
+        -> when {
+            telemetry.activeProvider == AppSettings.PROVIDER_NNAPI ->
+                RuntimeBadge("断句 NNAPI（含CPU）", isNpuActive = true)
+
+            telemetry.fellBackFromNnapi -> RuntimeBadge("断句 CPU 回退", isError = true)
+            telemetry.activeProvider == null -> RuntimeBadge("断句 等待候选")
+            else -> RuntimeBadge("断句 CPU")
+        }
+    }
+}
 
 /** Runtime permissions needed before a caption session can start. */
 private fun requiredRuntimePermissions(): List<String> = buildList {
@@ -642,9 +711,10 @@ private fun LiveMonitorCard(
     isPaused: Boolean,
     audioLevel: Float,
     telemetry: InferenceTelemetry,
-    hardwareLabel: String,
-    hardwareIsError: Boolean,
-    hardwareIsNpuActive: Boolean,
+    smartTurnTelemetry: SmartTurnTelemetry,
+    diagnostics: AudioPipelineDiagnostics,
+    asrRuntime: RuntimeBadge,
+    smartTurnRuntime: RuntimeBadge,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -670,11 +740,31 @@ private fun LiveMonitorCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 HardwareBadge(
-                    label = hardwareLabel,
-                    isError = hardwareIsError,
-                    isNpuActive = hardwareIsNpuActive,
+                    label = asrRuntime.label,
+                    isError = asrRuntime.isError,
+                    isNpuActive = asrRuntime.isNpuActive,
                 )
+                HardwareBadge(
+                    label = smartTurnRuntime.label,
+                    isError = smartTurnRuntime.isError,
+                    isNpuActive = smartTurnRuntime.isNpuActive,
+                )
+                if (diagnostics.droppedChunks > 0L) {
+                    Text(
+                        text = "队列丢弃 ${diagnostics.droppedChunks} 块",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        maxLines = 1,
+                    )
+                }
             }
 
             if (isRunning && !isPaused && !isInitializing && !isStopping) {
@@ -695,11 +785,27 @@ private fun LiveMonitorCard(
                 Text(
                     text = "最近识别：${audioText}耗时 ${telemetry.lastInferenceMs} ms$rtfText",
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (hardwareIsNpuActive) {
+                    color = if (asrRuntime.isNpuActive) {
                         LiveActiveGreen
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
+                )
+            }
+
+            if (smartTurnTelemetry.status == SmartTurnStatus.RUNNING &&
+                smartTurnTelemetry.inferenceP50Ms > 0L
+            ) {
+                Text(
+                    text = String.format(
+                        Locale.US,
+                        "断句推理 p50 %d ms / p95 %d ms · 特征 p95 %d ms",
+                        smartTurnTelemetry.inferenceP50Ms,
+                        smartTurnTelemetry.inferenceP95Ms,
+                        smartTurnTelemetry.featureP95Ms,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -808,9 +914,8 @@ private fun QuickConfigCard(
     asrModel: AsrModelType,
     language: String,
     asrControlsEnabled: Boolean,
-    hardwareLabel: String,
-    hardwareIsError: Boolean,
-    hardwareIsNpuActive: Boolean,
+    asrRuntime: RuntimeBadge,
+    smartTurnRuntime: RuntimeBadge,
     translationEnabled: Boolean,
     translationReady: Boolean,
     targetLanguage: TranslationLanguage,
@@ -897,11 +1002,21 @@ private fun QuickConfigCard(
                     )
                 }
 
-                HardwareBadge(
-                    label = hardwareLabel,
-                    isError = hardwareIsError,
-                    isNpuActive = hardwareIsNpuActive,
-                )
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    HardwareBadge(
+                        label = asrRuntime.label,
+                        isError = asrRuntime.isError,
+                        isNpuActive = asrRuntime.isNpuActive,
+                    )
+                    HardwareBadge(
+                        label = smartTurnRuntime.label,
+                        isError = smartTurnRuntime.isError,
+                        isNpuActive = smartTurnRuntime.isNpuActive,
+                    )
+                }
 
                 Icon(
                     imageVector = Icons.Rounded.KeyboardArrowDown,

@@ -56,6 +56,8 @@ class SettingsRepository(context: Context) {
             preferences[Keys.VAD_SILENCE_MS] = sanitized.vadSilenceMs
             preferences[Keys.PRE_ROLL_SILENCE_RATIO] = sanitized.preRollSilenceRatio
             preferences[Keys.MAX_SEGMENT_DURATION_MS] = sanitized.maxSegmentDurationMs
+            preferences[Keys.SEMANTIC_ENDPOINT_ENABLED] = sanitized.semanticEndpointEnabled
+            preferences[Keys.SMART_TURN_NNAPI_ENABLED] = sanitized.smartTurnNnapiEnabled
             preferences[Keys.OVERLAY_BG_ALPHA] = sanitized.overlayBgAlpha
             preferences[Keys.OVERLAY_MAX_LINES] = sanitized.overlayMaxLines
             preferences[Keys.EXPORT_INCLUDE_SPEAKER] = sanitized.exportIncludeSpeaker
@@ -125,6 +127,14 @@ class SettingsRepository(context: Context) {
                 AppSettings.MAX_SEGMENT_DURATION_MS,
             )
         }
+    }
+
+    suspend fun updateSemanticEndpointEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.SEMANTIC_ENDPOINT_ENABLED] = enabled }
+    }
+
+    suspend fun updateSmartTurnNnapiEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.SMART_TURN_NNAPI_ENABLED] = enabled }
     }
 
     suspend fun updateOverlayBgAlpha(overlayBgAlpha: Float) {
@@ -203,6 +213,10 @@ class SettingsRepository(context: Context) {
             preRollSilenceRatio = this[Keys.PRE_ROLL_SILENCE_RATIO] ?: defaults.preRollSilenceRatio,
             maxSegmentDurationMs = this[Keys.MAX_SEGMENT_DURATION_MS]
                 ?: defaults.maxSegmentDurationMs,
+            semanticEndpointEnabled = this[Keys.SEMANTIC_ENDPOINT_ENABLED]
+                ?: defaults.semanticEndpointEnabled,
+            smartTurnNnapiEnabled = this[Keys.SMART_TURN_NNAPI_ENABLED]
+                ?: defaults.smartTurnNnapiEnabled,
             overlayBgAlpha = this[Keys.OVERLAY_BG_ALPHA] ?: defaults.overlayBgAlpha,
             overlayMaxLines = this[Keys.OVERLAY_MAX_LINES] ?: defaults.overlayMaxLines,
             exportIncludeSpeaker = this[Keys.EXPORT_INCLUDE_SPEAKER]
@@ -235,6 +249,8 @@ class SettingsRepository(context: Context) {
         val VAD_SILENCE_MS = intPreferencesKey("vad_silence_ms")
         val PRE_ROLL_SILENCE_RATIO = floatPreferencesKey("pre_roll_silence_ratio")
         val MAX_SEGMENT_DURATION_MS = intPreferencesKey("max_segment_duration_ms")
+        val SEMANTIC_ENDPOINT_ENABLED = booleanPreferencesKey("semantic_endpoint_enabled")
+        val SMART_TURN_NNAPI_ENABLED = booleanPreferencesKey("smart_turn_nnapi_enabled")
         val OVERLAY_BG_ALPHA = floatPreferencesKey("overlay_bg_alpha")
         val OVERLAY_MAX_LINES = intPreferencesKey("overlay_max_lines")
         val EXPORT_INCLUDE_SPEAKER = booleanPreferencesKey("export_include_speaker")

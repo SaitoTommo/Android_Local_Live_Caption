@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
+import com.localcaption.app.asr.smartturn.SmartTurnOrtBackend
 import com.localcaption.app.data.model.AsrModelType
 import java.io.BufferedInputStream
 import java.io.File
@@ -67,6 +68,14 @@ data class ModelSpec(
     val requiredFiles: List<String> = emptyList(),
     val approxSizeBytes: Long = 0L,
     val asrModelType: AsrModelType? = null,
+    /** Optional exact SHA-256 required for downloaded official files. */
+    val sha256: String? = null,
+    /** Human readable license name shown in the model manager. */
+    val license: String? = null,
+    /** Upstream project page for attribution/help. */
+    val sourceUrl: String? = null,
+    /** Extra note shown under the model card. */
+    val notes: String? = null,
 ) {
     val isAsrModel: Boolean
         get() = asrModelType != null
@@ -242,6 +251,16 @@ class ModelManager(
             ?: SherpaOnnxBridge.findOnnxModel(directory)
     }
 
+    /** Official Smart Turn v3.2 ONNX model file, if installed. */
+    fun smartTurnModelFile(): File? {
+        val directory = modelDir(SMART_TURN_V3_2)
+        return File(directory, SMART_TURN_FILE).takeIf { it.isFile }
+            ?: SherpaOnnxBridge.findOnnxModel(directory)
+    }
+
+    /** `true` when the Smart Turn helper model is installed. */
+    fun isSmartTurnInstalled(): Boolean = smartTurnModelFile() != null
+
     /** Deletes every file of [spec]. */
     fun delete(spec: ModelSpec): Boolean = runCatching {
         modelDir(spec).deleteRecursively()
@@ -398,6 +417,14 @@ class ModelManager(
                 }
             }
 
+            if (spec.sha256 != null) {
+                val actual = SmartTurnOrtBackend.sha256(archiveFile)
+                check(actual.equals(spec.sha256, ignoreCase = true)) {
+                    "校验失败：${spec.displayName} SHA-256 不匹配（期望 ${spec.sha256}，实际 $actual）"
+                }
+            }
+            verifyStagedSmartTurn(spec, archiveFile)
+
             install(spec, archiveFile, reporter)
             verifyInstalled(spec, reporter)
             return modelDir(spec)
@@ -430,6 +457,7 @@ class ModelManager(
             } ?: error("Cannot open $uri")
 
             val effectiveSpec = adaptSpecToFile(spec, tempFile)
+            verifyStagedSmartTurn(effectiveSpec, tempFile)
             install(effectiveSpec, tempFile, reporter)
             verifyInstalled(effectiveSpec, reporter)
             return modelDir(effectiveSpec)
@@ -438,12 +466,50 @@ class ModelManager(
         }
     }
 
-    private suspend fun verifyInstalled(spec: ModelSpec, reporter: TaskReporter) {
+    private suspend fun verifyInstalled(
+        spec: ModelSpec,
+        reporter: TaskReporter,
+    ) {
         reporter.verifying()
         currentCoroutineContext().ensureActive()
         check(isInstalled(spec)) {
             "Model files for ${spec.displayName} are incomplete after installation"
         }
+        if (spec.id == ID_SMART_TURN_V3_2) {
+            val modelFile = smartTurnModelFile()
+                ?: error("Smart Turn 模型文件缺失")
+            try {
+                SmartTurnOrtBackend.verifyModelFile(modelFile).getOrThrow()
+            } catch (throwable: Throwable) {
+                // Never leave a broken Smart Turn file looking installed. Because the
+                // staged download/import was verified before install, this path is only
+                // reachable for an unexpected post-install failure.
+                runCatching { modelDir(spec).deleteRecursively() }
+                refreshInstalled()
+                throw throwable
+            }
+            currentCoroutineContext().ensureActive()
+        }
+    }
+
+    /**
+     * Test hook for the model-manager verification/cleanup path. Kept internal so the
+     * real download/import flows and the instrumented test exercise the same code.
+     */
+    internal suspend fun verifyInstalledForTesting(spec: ModelSpec): Result<Unit> =
+        runCatching {
+            verifyInstalled(spec, TaskReporter(spec.id, publishState = false))
+        }
+
+    /**
+     * Verifies a staged Smart Turn `.onnx` before replacing an existing valid model.
+     * Archives are skipped here (their extracted contents are checked after install).
+     */
+    private fun verifyStagedSmartTurn(spec: ModelSpec, file: File) {
+        if (spec.id != ID_SMART_TURN_V3_2) return
+        if (spec.archiveType != ModelArchiveType.NONE) return
+        if (!file.name.endsWith(".onnx", ignoreCase = true)) return
+        SmartTurnOrtBackend.verifyModelFile(file).getOrThrow()
     }
 
     private fun publishMessage(message: String) {
@@ -759,10 +825,12 @@ class ModelManager(
         const val ID_PARAFORMER_ZH_SMALL_INT8 = "paraformer_zh_small_int8"
         const val ID_SILERO_VAD = "silero_vad"
         const val ID_SPEAKER_EMBEDDING_3DSPEAKER = "speaker_embedding_3dspeaker"
+        const val ID_SMART_TURN_V3_2 = "smart_turn_v3_2"
 
         private const val SILERO_VAD_FILE = "silero_vad.onnx"
         private const val SPEAKER_EMBEDDING_FILE =
             "3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx"
+        private const val SMART_TURN_FILE = "smart-turn-v3.2-cpu.onnx"
 
         /** Qwen3-ASR 0.6B, INT8 quantized. */
         val QWEN3_ASR_0_6B_INT8: ModelSpec = ModelSpec(
@@ -834,6 +902,28 @@ class ModelManager(
             approxSizeBytes = 40_000_000L,
         )
 
+        /**
+         * Official Pipecat/Daily Smart Turn v3.2 CPU model (BSD-2-Clause).
+         *
+         * URL and SHA-256 are pinned to the exact Hugging Face revision requested by
+         * the product spec. Do not replace this with a "latest" URL.
+         */
+        val SMART_TURN_V3_2: ModelSpec = ModelSpec(
+            id = ID_SMART_TURN_V3_2,
+            displayName = "Smart Turn v3.2",
+            directoryName = "smart-turn-v3.2",
+            downloadUrl = "https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/" +
+                "f766f81d3cfdf7737ac64aad813d91bbfd56bf93/smart-turn-v3.2-cpu.onnx",
+            archiveType = ModelArchiveType.NONE,
+            fileName = SMART_TURN_FILE,
+            requiredFiles = listOf(SMART_TURN_FILE),
+            approxSizeBytes = 8_679_182L,
+            sha256 = "2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f",
+            license = "BSD-2-Clause",
+            sourceUrl = "https://huggingface.co/pipecat-ai/smart-turn-v3",
+            notes = "语义断句需要该模型；下载后会用 ONNX Runtime 实际加载校验。",
+        )
+
         /** Full catalog in display order. */
         val CATALOG: List<ModelSpec> = listOf(
             QWEN3_ASR_0_6B_INT8,
@@ -841,6 +931,7 @@ class ModelManager(
             PARAFORMER_ZH_SMALL_INT8,
             SILERO_VAD,
             SPEAKER_EMBEDDING_3DSPEAKER,
+            SMART_TURN_V3_2,
         )
     }
 }

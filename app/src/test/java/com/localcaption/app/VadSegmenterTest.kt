@@ -8,8 +8,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Tests the energy based VAD fallback of [VadSegmenter] (the Silero path needs the
- * native sherpa-onnx library and is covered by instrumented tests instead).
+ * Tests the energy based VAD fallback of [VadSegmenter]. The Silero path requires the
+ * native sherpa-onnx AAR and is intentionally not covered here; there is currently no
+ * instrumented Silero segmenter test in this repository.
  */
 class VadSegmenterTest {
 
@@ -105,6 +106,8 @@ class VadSegmenterTest {
 
         assertEquals(2, segments.size)
         assertTrue(segments[0].startMs < segments[1].startMs)
+        assertTrue(segments[0].endMs <= segments[1].startMs)
+        assertTrue(segments[0].endSample <= segments[1].startSample)
         segmenter.close()
     }
 

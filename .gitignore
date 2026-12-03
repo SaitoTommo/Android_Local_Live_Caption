@@ -14,5 +14,7 @@ Thumbs.db
 
 # Prebuilt native AAR binaries & APKs (download via k2-fsa/sherpa-onnx Releases)
 app/libs/*.aar
+# Checked-in, reproducibly generated ONNX Runtime 1.28.2 Java/JNI bridge (no core)
+!app/libs/onnxruntime-android-1.28.2-jni-only.aar
 *.apk
 *.aab

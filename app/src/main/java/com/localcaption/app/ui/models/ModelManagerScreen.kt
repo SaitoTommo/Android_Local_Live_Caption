@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,8 +50,8 @@ import com.localcaption.app.ui.common.formatBytes
 import com.localcaption.app.ui.common.rememberAppContainer
 
 /**
- * Model manager: download/import/delete the four model bundles and inspect whether the
- * native sherpa-onnx AAR is available.
+ * Model manager: download/import/delete the offline model bundles and inspect whether the
+ * native sherpa-onnx and Smart Turn ONNX Runtime bridges are available.
  *
  * All task state lives in [com.localcaption.app.asr.ModelManager], so switching tabs no
  * longer loses an in-flight download or resets its progress.
@@ -73,6 +74,7 @@ fun ModelManagerScreen() {
             asr = SherpaOnnxBridge.isAsrAvailable,
             vad = SherpaOnnxBridge.isVadAvailable,
             speaker = SherpaOnnxBridge.isSpeakerEmbeddingAvailable,
+            smartTurn = com.localcaption.app.asr.smartturn.SmartTurnOrtBackend.isRuntimeAvailable(),
         )
     }
 
@@ -135,7 +137,8 @@ fun ModelManagerScreen() {
             item(key = "footer") {
                 Text(
                     text = "提示：模型保存在应用私有目录，卸载应用会一并删除；" +
-                        "下载服务器为 GitHub Releases，国内网络可能需要代理。",
+                        "下载服务器为 GitHub Releases / Hugging Face，国内网络可能需要代理。" +
+                        "Smart Turn v3.2 固定到官方版本并校验 SHA-256，下载或本地导入后会实际加载校验。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 8.dp),
@@ -149,6 +152,7 @@ private data class NativeStatus(
     val asr: Boolean,
     val vad: Boolean,
     val speaker: Boolean,
+    val smartTurn: Boolean,
 )
 
 @Composable
@@ -183,6 +187,7 @@ private fun NativeStatusCard(status: NativeStatus) {
             NativeStatusRow("离线识别 (OfflineRecognizer)", status.asr)
             NativeStatusRow("语音活动检测 (Silero VAD)", status.vad)
             NativeStatusRow("说话人嵌入 (SpeakerEmbedding)", status.speaker)
+            NativeStatusRow("语义断句 (Smart Turn / ONNX Runtime)", status.smartTurn)
             Text(
                 text = if (status.asr) {
                     "原生库已加载，可以开始识别。"
@@ -193,6 +198,14 @@ private fun NativeStatusCard(status: NativeStatus) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (!status.smartTurn) {
+                Text(
+                    text = "Smart Turn 需要本地 ONNX Runtime Java/JNI bridge AAR；" +
+                        "缺失时语义断句会自动回退到 Silero 静音断句。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
         }
     }
 }
@@ -256,6 +269,7 @@ private fun ModelCard(
     onDelete: () -> Unit,
 ) {
     val busy = task != null
+    val uriHandler = LocalUriHandler.current
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -312,6 +326,17 @@ private fun ModelCard(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
+                spec.license?.let { license ->
+                    MetaChip(text = license)
+                }
+            }
+
+            spec.notes?.let { note ->
+                Text(
+                    text = note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
             if (task != null) {
@@ -360,6 +385,15 @@ private fun ModelCard(
                 } else if (installed) {
                     TextButton(onClick = onDelete) {
                         Text(text = "删除", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                spec.sourceUrl?.let { url ->
+                    TextButton(
+                        onClick = {
+                            runCatching { uriHandler.openUri(url) }
+                        },
+                    ) {
+                        Text(text = "来源")
                     }
                 }
             }

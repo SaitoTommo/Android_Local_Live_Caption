@@ -16,8 +16,11 @@ import com.localcaption.app.data.model.TranslationLanguage
  * @property enableDiarization whether speaker clustering runs on recognized segments
  * @property diarizationThreshold cosine similarity above which a segment joins an
  * existing speaker cluster
- * @property vadSilenceMs trailing silence that closes a speech segment
- * @property maxSegmentDurationMs hard upper bound for a single speech segment
+ * @property vadThreshold Silero speech probability threshold (0.20–0.90)
+ * @property vadSilenceMs trailing silence that closes a speech segment (legacy fallback)
+ * @property maxSegmentDurationMs hard upper bound for a single speech segment (legacy fallback)
+ * @property semanticEndpointEnabled use Smart Turn v3.2 to confirm semantic endpoints
+ * @property smartTurnNnapiEnabled try NNAPI for Smart Turn (CPU fallback on failure)
  * @property overlayBgAlpha background opacity of the floating subtitle overlay
  * @property overlayMaxLines maximum number of caption lines shown in the overlay
  * @property exportIncludeSpeaker include the speaker label when exporting
@@ -37,6 +40,8 @@ data class AppSettings(
     val vadSilenceMs: Int = 600,
     val preRollSilenceRatio: Float = 0.30f,
     val maxSegmentDurationMs: Int = 10_000,
+    val semanticEndpointEnabled: Boolean = true,
+    val smartTurnNnapiEnabled: Boolean = false,
     val overlayBgAlpha: Float = 0.78f,
     val overlayMaxLines: Int = 3,
     val exportIncludeSpeaker: Boolean = true,

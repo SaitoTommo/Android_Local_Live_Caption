@@ -26,7 +26,9 @@ import com.localcaption.app.LocalCaptionApp
 import com.localcaption.app.MainActivity
 import com.localcaption.app.R
 import com.localcaption.app.asr.InferenceTelemetry
+import com.localcaption.app.asr.AudioPipelineDiagnostics
 import com.localcaption.app.asr.LiveCaption
+import com.localcaption.app.asr.smartturn.SmartTurnTelemetry
 import com.localcaption.app.asr.TranscriptionPipeline
 import com.localcaption.app.asr.TranscriptionState
 import com.localcaption.app.audio.AudioCaptureSource
@@ -92,6 +94,8 @@ data class CaptionServiceState(
     val activeSessionId: Long = 0L,
     val audioLevel: Float = 0f,
     val telemetry: InferenceTelemetry = InferenceTelemetry(),
+    val smartTurnTelemetry: SmartTurnTelemetry = SmartTurnTelemetry(),
+    val diagnostics: AudioPipelineDiagnostics = AudioPipelineDiagnostics(),
     val recentCaptions: List<LiveCaption> = emptyList(),
     val statusMessage: String = "",
     val lastError: String? = null,
@@ -605,6 +609,20 @@ class CaptionForegroundService : Service() {
             pipeline.telemetry.collect { latest ->
                 if (isSessionActive()) {
                     publishState { copy(telemetry = latest) }
+                }
+            }
+        }
+        sessionJobs += serviceScope.launch {
+            pipeline.smartTurnTelemetry.collect { latest ->
+                if (isSessionActive()) {
+                    publishState { copy(smartTurnTelemetry = latest) }
+                }
+            }
+        }
+        sessionJobs += serviceScope.launch {
+            pipeline.diagnostics.collect { latest ->
+                if (isSessionActive()) {
+                    publishState { copy(diagnostics = latest) }
                 }
             }
         }
