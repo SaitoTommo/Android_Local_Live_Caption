@@ -104,6 +104,7 @@ dependencies {
 
     // On-device translation backends (optional, independent of the sherpa-onnx ASR stack).
     implementation(libs.mlkit.translate)
+    implementation(libs.mlkit.language.id)
     implementation(libs.litertlm.android)
     implementation(libs.androidx.security.crypto)
 
