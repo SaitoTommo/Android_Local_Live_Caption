@@ -1,9 +1,6 @@
 package com.localcaption.app.ui.history
 
-import android.content.Intent
 import android.media.MediaPlayer
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -28,7 +25,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MergeType
 import androidx.compose.material.icons.filled.Mic
@@ -36,8 +32,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -73,7 +67,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,9 +78,6 @@ import com.localcaption.app.data.db.SegmentEntity
 import com.localcaption.app.data.db.SpeakerEntity
 import com.localcaption.app.data.model.TranslationLanguage
 import com.localcaption.app.data.prefs.AppSettings
-import com.localcaption.app.export.ExportHelper
-import com.localcaption.app.export.formatSrt
-import com.localcaption.app.export.formatTxt
 import com.localcaption.app.translate.OnlineProvider
 import com.localcaption.app.translate.TranslationBackendId
 import com.localcaption.app.translate.TranslationResult
@@ -102,6 +92,7 @@ import com.localcaption.app.ui.common.rememberAppContainer
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -117,7 +108,6 @@ fun HistoryDetailScreen(
     onBack: () -> Unit,
     onOpenTranslate: () -> Unit = {},
 ) {
-    val context = LocalContext.current
     val app = rememberAppContainer()
     val scope = rememberCoroutineScope()
 
@@ -141,7 +131,11 @@ fun HistoryDetailScreen(
     var segmentTextDraft by remember { mutableStateOf("") }
     var segmentSpeakerDraft by remember { mutableStateOf<Long?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
-    var pendingExport by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var duplicating by remember { mutableStateOf(false) }
+    val reprocessStatus by app.recordingReprocessTasks.status.collectAsStateWithLifecycle()
+    val sessionReprocess = reprocessStatus?.takeIf { it.request.session.id == sessionId }
+    var showReprocess by remember(sessionId) { mutableStateOf(false) }
+    var recognitionSuccess by remember(sessionId) { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
 
     val targetLanguage = TranslationLanguage.fromCode(settings.translationTargetLanguage)
@@ -358,98 +352,33 @@ fun HistoryDetailScreen(
         }
     }
 
-    fun srtContent(): String =
-        formatSrt(segments, speakersMap, includeSpeaker = settings.exportIncludeSpeaker)
-
-    fun txtContent(): String = formatTxt(
-        segments = segments,
-        speakersMap = speakersMap,
-        includeTimestamps = settings.exportIncludeTimestamps,
-        includeSpeaker = settings.exportIncludeSpeaker,
-    )
-
-    fun baseFileName(extension: String): String =
-        ExportHelper.buildExportFileName(session?.title ?: "字幕", extension)
-
-    val srtLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument(ExportHelper.MIME_SRT),
-    ) { uri ->
-        val payload = pendingExport
-        pendingExport = null
-        if (uri != null && payload != null) {
-            scope.launch {
-                val result = withContext(Dispatchers.IO) {
-                    ExportHelper.writeToUri(context, uri, payload.second)
-                }
-                message = result.fold(
-                    onSuccess = { "已导出 SRT" },
-                    onFailure = { "导出失败：${it.message ?: "未知错误"}" },
-                )
-            }
-        }
+    recognitionSuccess?.let { result ->
+        AlertDialog(
+            onDismissRequest = { recognitionSuccess = null },
+            title = { Text("识别成功") },
+            text = { Text(result) },
+            confirmButton = {
+                TextButton(onClick = { recognitionSuccess = null }) { Text("确定") }
+            },
+        )
     }
 
-    val txtLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument(ExportHelper.MIME_TXT),
-    ) { uri ->
-        val payload = pendingExport
-        pendingExport = null
-        if (uri != null && payload != null) {
-            scope.launch {
-                val result = withContext(Dispatchers.IO) {
-                    ExportHelper.writeToUri(context, uri, payload.second)
-                }
-                message = result.fold(
-                    onSuccess = { "已导出 TXT" },
-                    onFailure = { "导出失败：${it.message ?: "未知错误"}" },
-                )
-            }
-        }
-    }
-
-    fun exportSrt() {
-        if (segments.isEmpty()) {
-            message = "没有可导出的字幕"
-            return
-        }
-        val fileName = baseFileName("srt")
-        pendingExport = fileName to srtContent()
-        srtLauncher.launch(fileName)
-    }
-
-    fun exportTxt() {
-        if (segments.isEmpty()) {
-            message = "没有可导出的字幕"
-            return
-        }
-        val fileName = baseFileName("txt")
-        pendingExport = fileName to txtContent()
-        txtLauncher.launch(fileName)
-    }
-
-    fun shareSrt() {
-        if (segments.isEmpty()) {
-            message = "没有可分享的字幕"
-            return
-        }
-        val fileName = baseFileName("srt")
-        val content = srtContent()
-        val subject = session?.title ?: "字幕"
-        scope.launch {
-            val intent = withContext(Dispatchers.IO) {
-                ExportHelper.createShareIntent(
-                    context = context,
-                    fileName = fileName,
-                    content = content,
-                    mimeType = ExportHelper.MIME_SRT,
-                    subject = subject,
-                )
-            }
-            val chooser = Intent.createChooser(intent, "分享字幕")
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            runCatching { context.startActivity(chooser) }
-                .onFailure { message = "分享失败：${it.message ?: "未知错误"}" }
-        }
+    val recording = session
+    if (showReprocess && recording != null && audioFile != null) {
+        RecordingReprocessDialog(
+            session = recording,
+            audio = audioFile,
+            original = segments,
+            speakers = speakers,
+            tasks = app.recordingReprocessTasks,
+            status = reprocessStatus,
+            repository = app.transcriptionRepository,
+            onDismiss = { showReprocess = false },
+            onSaved = {
+                recognitionSuccess = "已保存重新处理的字幕。"
+                showReprocess = false
+            },
+        )
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -499,30 +428,38 @@ fun HistoryDetailScreen(
                         onDismissRequest = { menuExpanded = false },
                     ) {
                         DropdownMenuItem(
-                            text = { Text("导出 SRT") },
-                            leadingIcon = {
-                                Icon(Icons.Filled.Subtitles, contentDescription = null)
-                            },
+                            text = { Text("重新处理录音") },
+                            enabled = session?.endedAt != null && audioFile != null && !rediarizing &&
+                                (reprocessStatus == null || sessionReprocess != null),
                             onClick = {
                                 menuExpanded = false
-                                exportSrt()
+                                cancelTranslation()
+                                showReprocess = true
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text("导出 TXT") },
-                            leadingIcon = {
-                                Icon(Icons.Filled.Description, contentDescription = null)
-                            },
+                            text = { Text("创建副本") },
+                            enabled = session?.endedAt != null && !duplicating,
                             onClick = {
                                 menuExpanded = false
-                                exportTxt()
+                                duplicating = true
+                                scope.launch {
+                                    try {
+                                        app.transcriptionRepository.duplicateSessions(listOf(sessionId))
+                                        message = "已创建副本"
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (failure: Exception) {
+                                        message = "创建副本失败：${failure.message ?: "未知错误"}"
+                                    } finally {
+                                        duplicating = false
+                                    }
+                                }
                             },
                         )
                     }
                 }
-                IconButton(onClick = { shareSrt() }) {
-                    Icon(imageVector = Icons.Filled.Share, contentDescription = "分享")
-                }
+                HistoryShareButton(listOfNotNull(session), onError = { message = it })
             },
         )
 
@@ -619,7 +556,7 @@ fun HistoryDetailScreen(
                                 showRediarizeDialog = true
                             }
                         },
-                        enabled = !rediarizing,
+                        enabled = !rediarizing && sessionReprocess == null,
                         leadingIcon = {
                             if (rediarizing) {
                                 CircularProgressIndicator(
@@ -667,6 +604,9 @@ fun HistoryDetailScreen(
             }
         }
 
+        sessionReprocess?.let { status ->
+            TextButton(onClick = { showReprocess = true }) { Text(status.summary) }
+        }
         HorizontalDivider()
 
         if (segments.isEmpty()) {
@@ -877,26 +817,34 @@ fun HistoryDetailScreen(
             initialThreshold = (settings.diarizationThreshold - 0.10f).coerceIn(0.30f, 0.70f),
             onConfirm = { expectedCount, threshold ->
                 showRediarizeDialog = false
+                cancelTranslation()
                 rediarizing = true
-                message = "正在对整段录音进行去噪归一化与全局说话人聚类…"
+                message = "正在读取录音并分析说话人…"
                 scope.launch {
-                    val result = OfflineSessionRediarizer.rediarize(
-                        audioFile = audioFile,
-                        segments = segments,
-                        modelManager = app.modelManager,
-                        expectedSpeakers = expectedCount,
-                        similarityThreshold = threshold,
-                    )
-                    result.onSuccess { rediarized ->
+                    try {
+                        val rediarized = OfflineSessionRediarizer.rediarize(
+                            audioFile = audioFile,
+                            segments = segments,
+                            modelManager = app.modelManager,
+                            expectedSpeakers = expectedCount,
+                            similarityThreshold = threshold,
+                            onProgress = { status -> withContext(Dispatchers.Main) { message = status } },
+                        ).getOrThrow()
                         app.transcriptionRepository.replaceSessionSpeakers(
                             sessionId = sessionId,
                             segmentSpeakerLabels = rediarized.segmentToSpeakerLabel,
                         )
-                        message = "整段重新识别完成，共区分 ${rediarized.speakerCount} 位说话人"
-                    }.onFailure { err ->
+                        message = null
+                        recognitionSuccess = "已更新说话人，共区分 ${rediarized.speakerCount} 位说话人。"
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: OutOfMemoryError) {
+                        message = "手机可用内存不足。请先停止实时字幕或翻译，关闭占用内存的应用后重试。"
+                    } catch (err: Exception) {
                         message = "重新识别失败：${err.message ?: "未知错误"}"
+                    } finally {
+                        rediarizing = false
                     }
-                    rediarizing = false
                 }
             },
             onDismiss = { showRediarizeDialog = false },

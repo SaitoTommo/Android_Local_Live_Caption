@@ -482,6 +482,11 @@ fun SettingsScreen(
         }
 
         SettingsSection("关于") {
+            val versionName = remember(context) {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageInfo(context.packageName, 0).versionName
+            }
+            versionName?.let { Text("版本 $it", style = MaterialTheme.typography.bodyMedium) }
             OutlinedButton(
                 onClick = onOpenLicenses,
                 modifier = Modifier.fillMaxWidth(),
@@ -496,12 +501,6 @@ fun SettingsScreen(
             )
         }
 
-        Text(
-            text = "所有识别、模型与记录都只保存在本机。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 12.dp),
-        )
     }
 }
 

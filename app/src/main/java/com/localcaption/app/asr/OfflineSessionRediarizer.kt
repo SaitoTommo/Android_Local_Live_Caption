@@ -2,13 +2,14 @@ package com.localcaption.app.asr
 
 import android.util.Log
 import com.localcaption.app.audio.AudioCaptureSource
-import com.localcaption.app.audio.SessionWavRecorder
+import com.localcaption.app.audio.RecordingPcmReader
 import com.localcaption.app.data.db.SegmentEntity
 import java.io.File
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
@@ -34,7 +35,12 @@ object OfflineSessionRediarizer {
     data class RediarizeResult(
         val segmentToSpeakerLabel: Map<Long, String>,
         val speakerCount: Int,
+        val speakerWindows: List<SpeakerWindow> = emptyList(),
     )
+
+    data class SpeakerWindow(val startMs: Long, val endMs: Long, val label: String) {
+        val centerMs: Long get() = (startMs + endMs) / 2
+    }
 
     private data class WindowEmbedding(
         val startSample: Int,
@@ -48,117 +54,155 @@ object OfflineSessionRediarizer {
         modelManager: ModelManager,
         expectedSpeakers: Int? = null,
         similarityThreshold: Float = 0.50f,
+        detectTurns: Boolean = false,
+        onProgress: suspend (String) -> Unit = {},
     ): Result<RediarizeResult> = withContext(Dispatchers.Default) {
         runCatching {
             require(segments.isNotEmpty()) { "当前会话没有字幕段落" }
             val modelFile = modelManager.speakerEmbeddingFile()
                 ?: error("未安装 3D-Speaker 声纹模型，请先到「模型管理」下载")
-            val rawSamples = SessionWavRecorder.readWavToFloats(audioFile)
-                ?: error("无法读取本次会话的原始音频文件")
+            RecordingPcmReader(audioFile).use { audio ->
+                val extractor = SherpaOnnxBridge.createSpeakerEmbeddingExtractor(
+                    modelFile = modelFile,
+                    numThreads = 2,
+                ) ?: error("sherpa-onnx 声纹引擎不可用")
 
-            val cleaned = preprocessAudio(rawSamples)
-            val extractor = SherpaOnnxBridge.createSpeakerEmbeddingExtractor(
-                modelFile = modelFile,
-                numThreads = 2,
-            ) ?: error("sherpa-onnx 声纹引擎不可用")
-
-            val windows = mutableListOf<WindowEmbedding>()
-            try {
-                val regions = buildMergedSpeechRegions(segments, cleaned.size)
-                for ((regionStart, regionEnd) in regions) {
-                    val length = regionEnd - regionStart
-                    if (length < MIN_WINDOW_SAMPLES) continue
-                    if (length <= WINDOW_SAMPLES) {
-                        val slice = cleaned.copyOfRange(regionStart, regionEnd)
-                        val emb = extractor.computeEmbedding(slice, SAMPLE_RATE)
-                        if (emb != null && emb.isNotEmpty()) {
-                            windows += WindowEmbedding(regionStart, regionEnd, emb)
-                        }
-                    } else {
-                        var pos = regionStart
-                        while (pos < regionEnd) {
-                            val end = min(pos + WINDOW_SAMPLES, regionEnd)
-                            val winStart = if (end - pos < MIN_WINDOW_SAMPLES) {
-                                max(regionStart, end - WINDOW_SAMPLES)
-                            } else {
-                                pos
-                            }
-                            val slice = cleaned.copyOfRange(winStart, end)
+                val windows = mutableListOf<WindowEmbedding>()
+                val windowSamples = if (detectTurns) SAMPLE_RATE * 12 / 10 else WINDOW_SAMPLES
+                val hopSamples = if (detectTurns) SAMPLE_RATE * 4 / 10 else HOP_SAMPLES
+                var lastProgress = -1
+                suspend fun report(sample: Int) {
+                    val percent = (sample * 100L / audio.size).toInt()
+                    if (percent > lastProgress) {
+                        lastProgress = percent
+                        onProgress("正在提取声纹 · $percent%")
+                    }
+                }
+                try {
+                    val regions = buildMergedSpeechRegions(segments, audio.size)
+                    for ((regionStart, regionEnd) in regions) {
+                        ensureActive()
+                        report(regionStart)
+                        val length = regionEnd - regionStart
+                        if (length < MIN_WINDOW_SAMPLES) continue
+                        if (length <= windowSamples) {
+                            val slice = preprocessAudio(audio.read(regionStart, regionEnd))
                             val emb = extractor.computeEmbedding(slice, SAMPLE_RATE)
                             if (emb != null && emb.isNotEmpty()) {
-                                windows += WindowEmbedding(winStart, end, emb)
+                                windows += WindowEmbedding(regionStart, regionEnd, emb)
                             }
-                            if (end >= regionEnd) break
-                            pos += HOP_SAMPLES
+                        } else {
+                            var pos = regionStart
+                            while (pos < regionEnd) {
+                                ensureActive()
+                                report(pos)
+                                val end = min(pos + windowSamples, regionEnd)
+                                val winStart = if (end - pos < MIN_WINDOW_SAMPLES) {
+                                    max(regionStart, end - windowSamples)
+                                } else {
+                                    pos
+                                }
+                                val slice = preprocessAudio(audio.read(winStart, end))
+                                val emb = extractor.computeEmbedding(slice, SAMPLE_RATE)
+                                if (emb != null && emb.isNotEmpty()) {
+                                    windows += WindowEmbedding(winStart, end, emb)
+                                }
+                                if (end >= regionEnd) break
+                                pos += hopSamples
+                            }
                         }
                     }
+                } finally {
+                    runCatching { extractor.close() }
                 }
-            } finally {
-                runCatching { extractor.close() }
-            }
 
-            if (windows.isEmpty()) {
-                error("有效语音时长不足，无法提取说话人声纹")
-            }
+                if (windows.isEmpty()) {
+                    error("有效语音时长不足，无法提取说话人声纹")
+                }
 
-            // Pure L2 normalization (do NOT subtract session mean: on 1-speaker recordings
-            // subtracting the session mean removes the speaker's own voice vector!).
-            normalizeAll(windows)
+                // Pure L2 normalization (do NOT subtract session mean: on 1-speaker recordings
+                // subtracting the session mean removes the speaker's own voice vector!).
+                normalizeAll(windows)
+                onProgress("正在匹配整段录音的说话人")
 
-            val assignments = clusterAgglomerative(
-                embeddings = windows.map { it.embedding },
-                expectedSpeakers = expectedSpeakers,
-                similarityThreshold = similarityThreshold.coerceIn(0.15f, 0.90f),
-            )
-
-            // Assign each segment to the cluster with maximum time-weighted overlap.
-            val sortedSegments = segments.sortedBy { it.startMs }
-            val rawClusterPerSegment = LinkedHashMap<Long, Int>()
-            for (seg in sortedSegments) {
-                val segStart = ((seg.startMs * SAMPLE_RATE) / 1000L).toInt().coerceIn(0, cleaned.size)
-                val segEnd = ((seg.endMs * SAMPLE_RATE) / 1000L).toInt().coerceIn(segStart, cleaned.size)
-
-                val votes = mutableMapOf<Int, Long>()
-                for (i in windows.indices) {
-                    val w = windows[i]
-                    val overlap = (min(segEnd, w.endSample) - max(segStart, w.startSample)).toLong()
-                    if (overlap > 0L) {
-                        val cluster = assignments[i]
-                        votes[cluster] = (votes[cluster] ?: 0L) + overlap
+                val threshold = similarityThreshold.coerceIn(0.15f, 0.90f)
+                val assignments = if (windows.size > 256) {
+                    // Fit speaker clusters on a uniform sample of the recording, then
+                    // assign every window. The full agglomerative search is cubic.
+                    val anchors = List(256) { index ->
+                        windows[(index.toLong() * (windows.lastIndex) / 255).toInt()].embedding
                     }
+                    val labels = clusterAgglomerative(anchors, expectedSpeakers, threshold)
+                    IntArray(windows.size) { index ->
+                        ensureActive()
+                        val nearest = anchors.indices.maxBy { dot(windows[index].embedding, anchors[it]) }
+                        labels[nearest]
+                    }
+                } else {
+                    clusterAgglomerative(windows.map { it.embedding }, expectedSpeakers, threshold)
                 }
 
-                val chosenCluster = votes.maxByOrNull { it.value }?.key ?: run {
-                    // Fallback: nearest window in time.
-                    val segMid = (segStart + segEnd) / 2
-                    val nearestIdx = windows.indices.minByOrNull { idx ->
-                        val wMid = (windows[idx].startSample + windows[idx].endSample) / 2
-                        kotlin.math.abs(wMid - segMid)
-                    } ?: 0
-                    assignments[nearestIdx]
+                // Assign each segment to the cluster with maximum time-weighted overlap.
+                val sortedSegments = if (detectTurns) emptyList() else segments.sortedBy { it.startMs }
+                val rawClusterPerSegment = LinkedHashMap<Long, Int>()
+                for (seg in sortedSegments) {
+                    ensureActive()
+                    val segStart = ((seg.startMs * SAMPLE_RATE) / 1000L).toInt().coerceIn(0, audio.size)
+                    val segEnd = ((seg.endMs * SAMPLE_RATE) / 1000L).toInt().coerceIn(segStart, audio.size)
+
+                    val votes = mutableMapOf<Int, Long>()
+                    for (i in windows.indices) {
+                        val w = windows[i]
+                        val overlap = (min(segEnd, w.endSample) - max(segStart, w.startSample)).toLong()
+                        if (overlap > 0L) {
+                            val cluster = assignments[i]
+                            votes[cluster] = (votes[cluster] ?: 0L) + overlap
+                        }
+                    }
+
+                    val chosenCluster = votes.maxByOrNull { it.value }?.key ?: run {
+                        // Fallback: nearest window in time.
+                        val segMid = (segStart + segEnd) / 2
+                        val nearestIdx = windows.indices.minByOrNull { idx ->
+                            val wMid = (windows[idx].startSample + windows[idx].endSample) / 2
+                            kotlin.math.abs(wMid - segMid)
+                        } ?: 0
+                        assignments[nearestIdx]
+                    }
+                    rawClusterPerSegment[seg.id] = chosenCluster
                 }
-                rawClusterPerSegment[seg.id] = chosenCluster
+
+                // Relabel clusters in chronological order of first appearance (说话人 1, 说话人 2, ...).
+                val clusterToLabel = LinkedHashMap<Int, String>()
+                val segmentLabels = LinkedHashMap<Long, String>()
+                val speakerWindows = if (detectTurns) {
+                    windows.mapIndexed { index, window ->
+                        val label = clusterToLabel.getOrPut(assignments[index]) {
+                            "说话人 ${clusterToLabel.size + 1}"
+                        }
+                        SpeakerWindow(window.startSample * 1000L / SAMPLE_RATE, window.endSample * 1000L / SAMPLE_RATE, label)
+                    }
+                } else {
+                    emptyList()
+                }
+                for (seg in sortedSegments) {
+                    val cluster = rawClusterPerSegment[seg.id] ?: continue
+                    val label = clusterToLabel.getOrPut(cluster) {
+                        "说话人 ${clusterToLabel.size + 1}"
+                    }
+                    segmentLabels[seg.id] = label
+                }
+
+                Log.i(
+                    TAG,
+                    "Rediarized ${segments.size} segments (${windows.size} windows) into ${clusterToLabel.size} speakers",
+                )
+                RediarizeResult(
+                    segmentToSpeakerLabel = segmentLabels,
+                    speakerCount = clusterToLabel.size,
+                    speakerWindows = speakerWindows,
+                )
             }
-
-            // Relabel clusters in chronological order of first appearance (说话人 1, 说话人 2, ...).
-            val clusterToLabel = LinkedHashMap<Int, String>()
-            val segmentLabels = LinkedHashMap<Long, String>()
-            for (seg in sortedSegments) {
-                val cluster = rawClusterPerSegment[seg.id] ?: continue
-                val label = clusterToLabel.getOrPut(cluster) {
-                    "说话人 ${clusterToLabel.size + 1}"
-                }
-                segmentLabels[seg.id] = label
-            }
-
-            Log.i(
-                TAG,
-                "Rediarized ${segments.size} segments (${windows.size} windows) into ${clusterToLabel.size} speakers",
-            )
-            RediarizeResult(
-                segmentToSpeakerLabel = segmentLabels,
-                speakerCount = clusterToLabel.size,
-            )
         }
     }
 

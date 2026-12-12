@@ -1,5 +1,6 @@
 package com.localcaption.app.ui.history
 
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -17,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Mic
@@ -52,6 +54,9 @@ import com.localcaption.app.ui.common.formatDuration
 import com.localcaption.app.ui.common.formatSessionDate
 import com.localcaption.app.ui.common.rememberAppContainer
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Searchable list of recorded sessions with single delete and batch multi-select delete
@@ -60,7 +65,11 @@ import kotlinx.coroutines.launch
 @Composable
 fun HistoryListScreen(onOpenSession: (Long) -> Unit) {
     val app = rememberAppContainer()
+    val reprocessStatus by app.recordingReprocessTasks.status.collectAsStateWithLifecycle()
+    val processingId = reprocessStatus?.request?.session?.id
     val scope = rememberCoroutineScope()
+    var sharing by remember { mutableStateOf(false) }
+    var duplicating by remember { mutableStateOf(false) }
 
     val sessions by app.transcriptionRepository.observeSessions()
         .collectAsStateWithLifecycle(initialValue = emptyList())
@@ -130,9 +139,35 @@ fun HistoryListScreen(onOpenSession: (Long) -> Unit) {
                 ) {
                     Text(if (allFilteredSelected) "取消全选" else "全选")
                 }
+                HistoryShareButton(
+                    sessions = sessions.filter { it.id in selectedIds },
+                    onBusy = { sharing = it },
+                    onError = { message = it },
+                )
+                IconButton(
+                    enabled = selectedIds.isNotEmpty() && !duplicating,
+                    onClick = {
+                        val ids = selectedIds.toList()
+                        duplicating = true
+                        scope.launch {
+                            try {
+                                val copies = app.transcriptionRepository.duplicateSessions(ids)
+                                message = "已创建 ${copies.size} 个副本"
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (failure: Exception) {
+                                message = "创建副本失败：${failure.message ?: "未知错误"}"
+                            } finally {
+                                duplicating = false
+                            }
+                        }
+                    },
+                ) {
+                    Icon(Icons.Filled.ContentCopy, contentDescription = "创建副本")
+                }
                 Button(
                     onClick = { showBatchDeleteConfirm = true },
-                    enabled = selectedIds.isNotEmpty(),
+                    enabled = selectedIds.isNotEmpty() && processingId !in selectedIds && !duplicating && !sharing,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError,
@@ -197,6 +232,7 @@ fun HistoryListScreen(onOpenSession: (Long) -> Unit) {
                 items(items = filtered, key = { it.id }) { session ->
                     SessionRow(
                         session = session,
+                        reprocessSummary = reprocessStatus?.takeIf { processingId == session.id }?.summary,
                         selectionMode = selectionMode,
                         selected = session.id in selectedIds,
                         onClick = {
@@ -323,6 +359,7 @@ private fun ColumnScope.EmptyHistory(text: String) {
 @Composable
 private fun SessionRow(
     session: SessionEntity,
+    reprocessSummary: String?,
     selectionMode: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
@@ -382,9 +419,12 @@ private fun SessionRow(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    reprocessSummary?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    }
                 }
                 if (!selectionMode) {
-                    IconButton(onClick = onDelete) {
+                    IconButton(onClick = onDelete, enabled = reprocessSummary == null) {
                         Icon(
                             imageVector = Icons.Filled.Delete,
                             contentDescription = "删除",

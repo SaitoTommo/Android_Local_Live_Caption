@@ -28,6 +28,7 @@ class MainActivity : ComponentActivity() {
 
     private val quickOverlayRequests = MutableStateFlow(0)
     private val openTranslateRequests = MutableStateFlow(0)
+    private val reprocessSession = MutableStateFlow<Long?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,7 +48,10 @@ class MainActivity : ComponentActivity() {
                 ) {
                     val quickOverlayRequest by quickOverlayRequests.collectAsState()
                     val openTranslateRequest by openTranslateRequests.collectAsState()
+                    val processingSession by reprocessSession.collectAsState()
                     AppNavHost(
+                        reprocessSessionId = processingSession,
+                        onConsumeReprocessSession = { reprocessSession.value = null },
                         quickOverlayRequest = quickOverlayRequest,
                         onConsumeQuickOverlayRequest = { quickOverlayRequests.value = 0 },
                         openTranslateRequest = openTranslateRequest,
@@ -75,6 +79,11 @@ class MainActivity : ComponentActivity() {
             setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
             return
         }
+        if (!launchedFromHistory && intent.action == ACTION_OPEN_REPROCESS) {
+            reprocessSession.value = intent.getLongExtra(EXTRA_REPROCESS_SESSION, -1).takeIf { it > 0 }
+            intent.action = Intent.ACTION_MAIN
+            setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
+        }
         if (!launchedFromHistory && intent.action == ACTION_OPEN_TRANSLATE) {
             openTranslateRequests.update { it + 1 }
             intent.action = Intent.ACTION_MAIN
@@ -83,6 +92,9 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        const val ACTION_OPEN_REPROCESS = "com.localcaption.app.ACTION_OPEN_REPROCESS"
+        const val EXTRA_REPROCESS_SESSION = "reprocess_session"
+
         /** Action that starts a live caption session with the floating overlay shown. */
         const val ACTION_QUICK_OVERLAY_CAPTION =
             "com.localcaption.app.ACTION_QUICK_OVERLAY_CAPTION"

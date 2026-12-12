@@ -80,6 +80,8 @@ fun AppNavHost(
     onConsumeQuickOverlayRequest: () -> Unit = {},
     openTranslateRequest: Int = 0,
     onConsumeOpenTranslateRequest: () -> Unit = {},
+    reprocessSessionId: Long? = null,
+    onConsumeReprocessSession: () -> Unit = {},
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -109,6 +111,12 @@ fun AppNavHost(
                 restoreState = true
             }
         }
+    }
+
+    LaunchedEffect(reprocessSessionId) {
+        val id = reprocessSessionId ?: return@LaunchedEffect
+        onConsumeReprocessSession()
+        navController.navigate(AppRoutes.historyDetail(id)) { launchSingleTop = true }
     }
 
     Scaffold(

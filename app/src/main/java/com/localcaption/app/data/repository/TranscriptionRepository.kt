@@ -1,6 +1,7 @@
 package com.localcaption.app.data.repository
 
 import androidx.room.withTransaction
+import com.localcaption.app.asr.ReprocessedCue
 import com.localcaption.app.data.db.AppDatabase
 import com.localcaption.app.data.db.SegmentEntity
 import com.localcaption.app.data.db.SessionEntity
@@ -8,7 +9,10 @@ import com.localcaption.app.data.db.SpeakerEntity
 import com.localcaption.app.data.model.AsrModelType
 import com.localcaption.app.data.model.AudioSourceType
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 
 /**
  * Single entry point for persisting transcription sessions, segments and speakers.
@@ -69,6 +73,41 @@ class TranscriptionRepository(private val database: AppDatabase) {
         }
     }
 
+    suspend fun duplicateSessions(sessionIds: List<Long>): List<Long> =
+        withContext(Dispatchers.IO + NonCancellable) {
+            val copiedFiles = mutableListOf<File>()
+            try {
+                database.withTransaction {
+                    sessionIds.distinct().map { id ->
+                        val source = requireNotNull(sessionDao.getById(id)) { "录音记录已不存在" }
+                        require(source.endedAt != null) { "请先结束录音「${source.title}」" }
+                        val audio = source.audioFilePath?.takeIf { it.isNotBlank() }?.let { path ->
+                            val original = File(path)
+                            check(original.isFile) { "找不到「${source.title}」的录音文件" }
+                            File.createTempFile("recording-copy-", ".wav", original.absoluteFile.parentFile)
+                                .also { copy ->
+                                    copiedFiles += copy
+                                    original.copyTo(copy, overwrite = true)
+                                }
+                        }
+                        val copyId = sessionDao.insert(
+                            source.copy(id = 0, title = "${source.title}（副本）", audioFilePath = audio?.absolutePath),
+                        )
+                        val speakerIds = speakerDao.getBySession(id).associate { speaker ->
+                            speaker.id to speakerDao.insert(speaker.copy(id = 0, sessionId = copyId))
+                        }
+                        segmentDao.insertAll(segmentDao.getBySession(id).map { segment ->
+                            segment.copy(id = 0, sessionId = copyId, speakerId = speakerIds[segment.speakerId])
+                        })
+                        copyId
+                    }
+                }
+            } catch (failure: Exception) {
+                copiedFiles.forEach { it.delete() }
+                throw failure
+            }
+        }
+
     // endregion
 
     // region Segments
@@ -116,6 +155,33 @@ class TranscriptionRepository(private val database: AppDatabase) {
 
     suspend fun clearSegments(sessionId: Long) {
         segmentDao.deleteBySession(sessionId)
+    }
+
+    suspend fun applyReprocessedCues(
+        sessionId: Long,
+        original: List<SegmentEntity>,
+        originalSpeakers: List<SpeakerEntity>,
+        cues: List<ReprocessedCue>,
+        replaceSpeakers: Boolean,
+    ) = database.withTransaction {
+        require(cues.isNotEmpty()) { "没有可保存的字幕" }
+        check(sessionDao.getById(sessionId) != null) { "录音记录已不存在" }
+        check(segmentDao.getBySession(sessionId) == original && speakerDao.getBySession(sessionId) == originalSpeakers) {
+            "字幕或说话人已更改，请重新处理"
+        }
+        segmentDao.deleteBySession(sessionId)
+        if (replaceSpeakers) speakerDao.deleteBySession(sessionId)
+        val speakerIds = mutableMapOf<String, Long>()
+        segmentDao.insertAll(cues.map { cue ->
+            val speakerId = if (replaceSpeakers) {
+                cue.speakerLabel?.let { label ->
+                    speakerIds.getOrPut(label) { getOrCreateSpeaker(sessionId, label) }
+                }
+            } else {
+                cue.segment.speakerId
+            }
+            cue.segment.copy(id = 0, sessionId = sessionId, speakerId = speakerId)
+        })
     }
 
     // endregion

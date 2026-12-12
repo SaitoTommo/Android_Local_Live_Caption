@@ -6,6 +6,7 @@ import com.localcaption.app.asr.ModelManager
 import com.localcaption.app.data.db.AppDatabase
 import com.localcaption.app.data.prefs.SettingsRepository
 import com.localcaption.app.data.repository.TranscriptionRepository
+import com.localcaption.app.service.RecordingReprocessTasks
 import com.localcaption.app.translate.TranslationManager
 
 /**
@@ -24,6 +25,8 @@ class LocalCaptionApp : Application() {
 
     lateinit var modelManager: ModelManager
         private set
+
+    internal val recordingReprocessTasks by lazy { RecordingReprocessTasks(this) }
 
     lateinit var translationManager: TranslationManager
         private set
