@@ -10,9 +10,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -71,8 +71,7 @@ fun TranslationScreen(onOpenHome: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val manager = app.translationManager
 
-    val settings by app.settingsRepository.settings
-        .collectAsStateWithLifecycle(initialValue = AppSettings.DEFAULTS)
+    val settings by app.settingsRepository.uiSettings.collectAsStateWithLifecycle()
     val mlKitStatus by manager.mlKit.status.collectAsStateWithLifecycle()
     val mlKitDownloaded by manager.mlKit.downloadedPacks.collectAsStateWithLifecycle()
     val mlKitDownloading by manager.mlKit.downloadingPacks.collectAsStateWithLifecycle()
@@ -153,7 +152,7 @@ fun TranslationScreen(onOpenHome: () -> Unit = {}) {
             }
         }
         if (activeBackend == TranslationBackendId.MLKIT) {
-            item {
+            item(key = "mlkit", contentType = "mlkit") {
                 MlKitSection(
                     status = mlKitStatus,
                 downloaded = mlKitDownloaded,
@@ -205,7 +204,7 @@ fun TranslationScreen(onOpenHome: () -> Unit = {}) {
             }
         }
         if (activeBackend == TranslationBackendId.LITERT) {
-            item {
+            item(key = "litert", contentType = "litert") {
                 LiteRtSection(
                     status = liteStatus,
                 error = liteError,
@@ -224,7 +223,7 @@ fun TranslationScreen(onOpenHome: () -> Unit = {}) {
             }
         }
         if (activeBackend == TranslationBackendId.ONLINE) {
-            item {
+            item(key = "online", contentType = "online") {
                 OnlineSection(
                     status = onlineStatus,
                 error = onlineError,
@@ -440,13 +439,11 @@ private fun MlKitSection(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                TranslationLanguage.targets.forEach { language ->
+                items(TranslationLanguage.targets, key = { it.code }) { language ->
                     val installed = language.code in downloaded
                     val busy = language.code in downloading
                     AssistChip(

@@ -21,8 +21,9 @@ import androidx.compose.ui.unit.dp
 import com.localcaption.app.LocalCaptionApp
 import com.localcaption.app.data.model.AudioSourceType
 import com.localcaption.app.ui.theme.SpeakerPalette
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** Resolves the application container of the current context. */
@@ -44,8 +45,10 @@ fun audioSourceLabel(type: AudioSourceType): String = when (type) {
 }
 
 /** Formats [millis] as `yyyy-MM-dd HH:mm`. */
+private val sessionDateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT)
+
 fun formatSessionDate(millis: Long): String =
-    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(millis))
+    sessionDateFormatter.format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
 
 /** Formats [millis] as `mm:ss`, or `h:mm:ss` once an hour is exceeded. */
 fun formatClock(millis: Long): String {
@@ -54,10 +57,12 @@ fun formatClock(millis: Long): String {
     val hours = totalSeconds / 3600L
     val minutes = (totalSeconds % 3600L) / 60L
     val seconds = totalSeconds % 60L
-    return if (hours > 0L) {
-        String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
-    } else {
-        String.format(Locale.US, "%02d:%02d", minutes, seconds)
+    return buildString {
+        if (hours > 0) append(hours).append(':')
+        if (minutes < 10) append('0')
+        append(minutes).append(':')
+        if (seconds < 10) append('0')
+        append(seconds)
     }
 }
 

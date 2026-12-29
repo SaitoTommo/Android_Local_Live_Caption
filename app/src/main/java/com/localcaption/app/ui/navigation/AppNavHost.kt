@@ -1,5 +1,11 @@
 package com.localcaption.app.ui.navigation
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
@@ -127,7 +133,8 @@ fun AppNavHost(
                         NavigationBarItem(
                             selected = currentRoute == destination.route,
                             onClick = {
-                                if (currentRoute == destination.route) return@NavigationBarItem
+                                // The composed selection can lag a rapid second tap by a frame.
+                                if (navController.currentDestination?.route == destination.route) return@NavigationBarItem
                                 navController.navigate(destination.route) {
                                     popUpTo(navController.graph.findStartDestination().id) {
                                         saveState = true
@@ -148,6 +155,12 @@ fun AppNavHost(
             navController = navController,
             startDestination = AppRoutes.LIVE,
             modifier = Modifier.padding(innerPadding),
+            // The navigation indicator already animates tab changes. Avoid drawing
+            // two scrollable screens simultaneously during the default crossfade.
+            enterTransition = { EnterTransition.None },
+            exitTransition = { ExitTransition.None },
+            popEnterTransition = { EnterTransition.None },
+            popExitTransition = { ExitTransition.None },
         ) {
             composable(AppRoutes.LIVE) {
                 LiveScreen(
@@ -206,7 +219,11 @@ fun AppNavHost(
                 )
             }
 
-            composable(AppRoutes.LICENSES) {
+            composable(
+                AppRoutes.LICENSES,
+                enterTransition = { fadeIn(tween(120)) },
+                popExitTransition = { fadeOut(tween(90)) },
+            ) {
                 OssLicensesScreen(
                     onBack = { navController.popBackStack() },
                 )
@@ -214,6 +231,8 @@ fun AppNavHost(
 
             composable(
                 route = AppRoutes.HISTORY_DETAIL,
+                enterTransition = { fadeIn(tween(120)) },
+                popExitTransition = { fadeOut(tween(90)) },
                 arguments = listOf(
                     navArgument(AppRoutes.ARG_SESSION_ID) { type = NavType.LongType },
                 ),

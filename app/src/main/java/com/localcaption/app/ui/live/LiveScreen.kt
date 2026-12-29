@@ -95,7 +95,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -111,7 +115,7 @@ import com.localcaption.app.R
 import com.localcaption.app.asr.AudioPipelineDiagnostics
 import com.localcaption.app.asr.InferenceTelemetry
 import com.localcaption.app.asr.LiveCaption
-import com.localcaption.app.asr.SherpaOnnxBridge
+import com.localcaption.app.asr.ModelManager
 import com.localcaption.app.asr.smartturn.SmartTurnStatus
 import com.localcaption.app.asr.smartturn.SmartTurnTelemetry
 import com.localcaption.app.data.model.AsrModelType
@@ -156,21 +160,18 @@ fun LiveScreen(
     val scope = rememberCoroutineScope()
 
     val serviceState by ServiceStateHolder.state.collectAsStateWithLifecycle()
-    val settings by app.settingsRepository.settings
-        .collectAsStateWithLifecycle(initialValue = AppSettings.DEFAULTS)
+    val settings by app.settingsRepository.uiSettings.collectAsStateWithLifecycle()
 
     // Model / native availability is re-checked whenever the screen is resumed, which
     // covers returning from the model manager tab.
     var checkKey by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { checkKey++ }
-    val modelInstalled = remember(settings.asrModel, checkKey) {
-        app.modelManager.isInstalled(settings.asrModel)
-    }
-    val nativeAvailable = remember(checkKey) { SherpaOnnxBridge.isAvailable }
-    val smartTurnInstalled = remember(checkKey) { app.modelManager.isSmartTurnInstalled() }
-    val smartTurnRuntimeAvailable = remember(checkKey) {
-        com.localcaption.app.asr.smartturn.SmartTurnOrtBackend.isRuntimeAvailable()
-    }
+    val models by app.modelManager.state.collectAsStateWithLifecycle()
+    val runtime by app.modelManager.nativeStatus.collectAsStateWithLifecycle()
+    val modelInstalled = app.modelManager.specFor(settings.asrModel).id in models.installedIds
+    val nativeAvailable = runtime?.asr == true
+    val smartTurnInstalled = ModelManager.ID_SMART_TURN_V3_2 in models.installedIds
+    val smartTurnRuntimeAvailable = runtime?.smartTurn == true
 
     var hint by remember { mutableStateOf<String?>(null) }
     var pendingSource by remember { mutableStateOf<AudioSourceType?>(null) }
@@ -341,6 +342,9 @@ fun LiveScreen(
     var importError by remember(translations, translationSettings, checkKey, imported != null) {
         mutableStateOf<String?>(null)
     }
+    var importSource by remember(translationSettings, translationReady, imported != null, checkKey) {
+        mutableStateOf<TranslationLanguage?>(null)
+    }
     LaunchedEffect(translationSettings, translationReady, imported != null, checkKey) {
         if (imported == null || !translationSettings.translationEnabled || !translationReady ||
             TranslationBackendId.fromKey(translationSettings.translationBackend).isOnline
@@ -352,29 +356,30 @@ fun LiveScreen(
                 ensureActive()
                 val cue = captions[processed++]
                 app.translationManager.translate(cue.text, translationSettings)
-                    .onSuccess { translations[cue.segmentId] = it }
+                    .onSuccess {
+                        translations[cue.segmentId] = it
+                        importSource = it.sourceLanguage
+                    }
                     .onFailure { importError = it.message ?: "本地翻译失败" }
             }
         }
     }
-    val displayed = imported?.captions?.map { cue ->
-        translations[cue.segmentId]?.let { cue.copy(translatedText = it.text, sourceLanguage = it.sourceLanguage.code) } ?: cue
-    } ?: if (fileMode) emptyList() else serviceState.recentCaptions
-    val latestSource = displayed
-        .asReversed()
-        .firstOrNull { it.sourceLanguage != null }
-        ?.sourceLanguage
-        ?.let { TranslationLanguage.fromCode(it) }
+    val displayed = imported?.captions ?: if (fileMode) emptyList() else serviceState.recentCaptions
+    val latestSource = if (fileMode) {
+        importSource
+    } else {
+        displayed.lastOrNull { it.sourceLanguage != null }?.sourceLanguage?.let { TranslationLanguage.fromCode(it) }
+    }
 
     val enginesLoading = imported?.let { it.running && it.smartTurn == null } ?: isInitializing
     val enginesActive = imported?.let { it.running || it.smartTurn != null } ?: isActive
-    val asrRuntime = resolveAsrRuntime(
+    val asrRuntime = if (runtime == null) RuntimeBadge("ASR 检查中") else resolveAsrRuntime(
         isActive = enginesActive,
         isInitializing = enginesLoading,
         telemetry = imported?.telemetry ?: serviceState.telemetry,
         nativeAvailable = nativeAvailable,
     )
-    val smartTurnRuntime = resolveSmartTurnRuntime(
+    val smartTurnRuntime = if (runtime == null) RuntimeBadge("断句 检查中") else resolveSmartTurnRuntime(
         settings = settings,
         modelInstalled = smartTurnInstalled,
         runtimeAvailable = smartTurnRuntimeAvailable,
@@ -403,8 +408,8 @@ fun LiveScreen(
     ) {
         // 1. Contextual Alerts (only visible when action/attention is needed)
         AlertsSection(
-            modelInstalled = modelInstalled,
-            nativeAvailable = nativeAvailable,
+            modelInstalled = runtime == null || modelInstalled,
+            nativeAvailable = runtime == null || nativeAvailable,
             lastError = serviceState.lastError,
             hint = hint,
             onOpenModels = onOpenModels,
@@ -491,6 +496,7 @@ fun LiveScreen(
         // 4. Spacious Live Caption Stage (Hero centerpiece)
         CaptionStage(
             captions = displayed,
+            translations = translations,
             isActive = imported?.running ?: isActive,
             isRunning = isRunning,
             isInitializing = imported?.running ?: isInitializing,
@@ -548,6 +554,7 @@ fun LiveScreen(
                 },
                 onStart = {
                     when {
+                        runtime == null -> hint = "正在检查识别引擎，请稍候"
                         !fileMode -> startCapture()
                         !modelInstalled || !nativeAvailable -> onOpenModels()
                         else -> runCatching {
@@ -957,9 +964,10 @@ private fun HardwareBadge(
 @Composable
 private fun AudioWaveformMeter(level: Float) {
     val hasVoice = level > 0.04f
-    val barWeights = listOf(
+    val barWeights = remember { floatArrayOf(
         0.32f, 0.55f, 0.78f, 0.96f, 1.0f, 0.88f, 1.0f, 0.92f, 0.72f, 0.50f, 0.30f,
-    )
+    ) }
+    val amplitude by animateFloatAsState(level, tween(70), label = "audio_level")
     val activeColor = LiveActiveGreen
     val idleColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.32f)
 
@@ -968,24 +976,16 @@ private fun AudioWaveformMeter(level: Float) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(
-            modifier = Modifier.height(24.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.5.dp),
-        ) {
-            barWeights.forEach { weight ->
-                val targetFraction = (0.18f + level * weight * 0.82f).coerceIn(0.18f, 1f)
-                val animatedFraction by animateFloatAsState(
-                    targetValue = targetFraction,
-                    animationSpec = tween(durationMillis = 70),
-                    label = "audio_bar",
-                )
-                Box(
-                    modifier = Modifier
-                        .width(3.5.dp)
-                        .height(24.dp * animatedFraction)
-                        .clip(RoundedCornerShape(50))
-                        .background(if (hasVoice) activeColor else idleColor),
+        Canvas(Modifier.size(width = 73.5.dp, height = 24.dp)) {
+            val stroke = 3.5.dp.toPx()
+            barWeights.forEachIndexed { index, weight ->
+                val fraction = (0.18f + amplitude * weight * 0.82f).coerceIn(0.18f, 1f)
+                val half = ((size.height * fraction - stroke) / 2f).coerceAtLeast(0f)
+                val x = stroke * (0.5f + 2f * index)
+                drawLine(
+                    if (hasVoice) activeColor else idleColor,
+                    Offset(x, center.y - half), Offset(x, center.y + half),
+                    strokeWidth = stroke, cap = StrokeCap.Round,
                 )
             }
         }
@@ -1403,6 +1403,7 @@ private fun SelectorField(
 @Composable
 private fun CaptionStage(
     captions: List<LiveCaption>,
+    translations: Map<Long, TranslationResult>,
     isActive: Boolean,
     isRunning: Boolean,
     isInitializing: Boolean,
@@ -1416,9 +1417,12 @@ private fun CaptionStage(
 ) {
     val listState = rememberLazyListState()
 
-    LaunchedEffect(captions.size) {
-        if (captions.isNotEmpty()) {
-            listState.animateScrollToItem(captions.lastIndex)
+    val dragging by listState.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(captions.lastOrNull()?.segmentId) {
+        if (captions.isEmpty() || dragging || listState.isScrollInProgress) return@LaunchedEffect
+        val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
+        if (lastVisible == null || lastVisible >= captions.lastIndex - 1) {
+            listState.scrollToItem(captions.lastIndex)
         }
     }
 
@@ -1444,8 +1448,11 @@ private fun CaptionStage(
                     items = captions,
                     key = { _, item -> item.segmentId },
                 ) { index, caption ->
+                    val translation = translations[caption.segmentId]
                     LiveCaptionCard(
-                        caption = caption,
+                        caption = if (translation == null) caption else caption.copy(
+                            translatedText = translation.text, sourceLanguage = translation.sourceLanguage.code,
+                        ),
                         isLatest = isActive && index == captions.lastIndex,
                         translationEnabled = translationEnabled,
                         translationReady = translationReady,
@@ -1463,8 +1470,7 @@ private fun EmptyCaptionState(
     isListening: Boolean,
     isLoading: Boolean,
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "empty_halo")
-    val haloScale by infiniteTransition.animateFloat(
+    val haloScale = if (isListening) rememberInfiniteTransition(label = "empty_halo").animateFloat(
         initialValue = 1f,
         targetValue = 1.18f,
         animationSpec = infiniteRepeatable(
@@ -1472,7 +1478,7 @@ private fun EmptyCaptionState(
             repeatMode = RepeatMode.Reverse,
         ),
         label = "halo_scale",
-    )
+    ) else null
 
     Box(
         modifier = Modifier
@@ -1491,7 +1497,10 @@ private fun EmptyCaptionState(
                 Box(
                     modifier = Modifier
                         .size(72.dp)
-                        .scale(if (isListening) haloScale else 1f)
+                        .graphicsLayer {
+                            scaleX = haloScale?.value ?: 1f
+                            scaleY = scaleX
+                        }
                         .clip(CircleShape)
                         .background(
                             if (isListening) {

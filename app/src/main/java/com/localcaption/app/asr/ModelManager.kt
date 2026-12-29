@@ -145,6 +145,13 @@ data class ModelManagerState(
     val lastMessage: String? = null,
 )
 
+internal data class NativeStatus(
+    val asr: Boolean,
+    val vad: Boolean,
+    val speaker: Boolean,
+    val smartTurn: Boolean,
+)
+
 /**
  * Catalog and installer for the offline models used by the transcription pipeline.
  *
@@ -173,12 +180,26 @@ class ModelManager(
 
     /** Observable installation and task snapshot for the UI. */
     val state: StateFlow<ModelManagerState> = _state.asStateFlow()
+    private val runtime = MutableStateFlow<NativeStatus?>(null)
+    internal val nativeStatus = runtime.asStateFlow()
 
     /** Root directory that holds every installed model. */
     val modelsDir: File = File(appContext.filesDir, MODELS_DIR_NAME).apply { mkdirs() }
 
     init {
-        refreshInstalled()
+        scope.launch {
+            refreshInstalled()
+            runtime.value = NativeStatus(
+                asr = SherpaOnnxBridge.isAsrAvailable,
+                vad = SherpaOnnxBridge.isVadAvailable,
+                speaker = SherpaOnnxBridge.isSpeakerEmbeddingAvailable,
+                smartTurn = SmartTurnOrtBackend.isRuntimeAvailable(),
+            )
+        }
+    }
+
+    fun requestInstalledRefresh() {
+        scope.launch { refreshInstalled() }
     }
 
     // region Catalog
@@ -311,8 +332,15 @@ class ModelManager(
     }
 
     /** Recomputes [ModelManagerState.installedIds] from disk. */
+    @Synchronized
     fun refreshInstalled() {
-        val installed = CATALOG.filter { isInstalled(it) }.map { it.id }.toSet()
+        val installed = CATALOG.filter {
+            when (it.id) {
+                ID_SMART_TURN_V3_2 -> isSmartTurnInstalled()
+                ID_SILERO_VAD -> sileroVadFile() != null
+                else -> isInstalled(it)
+            }
+        }.map { it.id }.toSet()
         _state.update { current -> current.copy(installedIds = installed) }
     }
 

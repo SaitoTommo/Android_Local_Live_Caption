@@ -53,6 +53,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -77,7 +78,6 @@ import com.localcaption.app.asr.OfflineSessionRediarizer
 import com.localcaption.app.data.db.SegmentEntity
 import com.localcaption.app.data.db.SpeakerEntity
 import com.localcaption.app.data.model.TranslationLanguage
-import com.localcaption.app.data.prefs.AppSettings
 import com.localcaption.app.translate.OnlineProvider
 import com.localcaption.app.translate.TranslationBackendId
 import com.localcaption.app.translate.TranslationResult
@@ -111,13 +111,12 @@ fun HistoryDetailScreen(
     val app = rememberAppContainer()
     val scope = rememberCoroutineScope()
 
-    val settings by app.settingsRepository.settings
-        .collectAsStateWithLifecycle(initialValue = AppSettings.DEFAULTS)
-    val session by app.transcriptionRepository.observeSession(sessionId)
+    val settings by app.settingsRepository.uiSettings.collectAsStateWithLifecycle()
+    val session by remember(app, sessionId) { app.transcriptionRepository.observeSession(sessionId) }
         .collectAsStateWithLifecycle(initialValue = null)
-    val segments by app.transcriptionRepository.observeSegments(sessionId)
+    val segments by remember(app, sessionId) { app.transcriptionRepository.observeSegments(sessionId) }
         .collectAsStateWithLifecycle(initialValue = emptyList())
-    val speakers by app.transcriptionRepository.observeSpeakers(sessionId)
+    val speakers by remember(app, sessionId) { app.transcriptionRepository.observeSpeakers(sessionId) }
         .collectAsStateWithLifecycle(initialValue = emptyList())
 
     var showRenameSession by remember { mutableStateOf(false) }
@@ -243,27 +242,43 @@ fun HistoryDetailScreen(
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
 
     DisposableEffect(audioFile) {
-        val player = audioFile?.let { file ->
-            runCatching {
-                MediaPlayer().apply {
-                    setDataSource(file.absolutePath)
-                    prepare()
-                    setOnCompletionListener {
-                        isPlaying = false
-                        playbackPosMs = duration.toLong().coerceAtLeast(0L)
-                    }
-                }
-            }.getOrNull()
-        }
-        mediaPlayer = player
-        audioDurationMs = player?.duration?.toLong()?.coerceAtLeast(0L) ?: 0L
+        var disposed = false
+        mediaPlayer = null
+        audioDurationMs = 0L
         playbackPosMs = 0L
         isPlaying = false
-        onDispose {
+        val player = audioFile?.let { file ->
+            val pending = runCatching { MediaPlayer() }.getOrNull() ?: return@let null
             runCatching {
-                if (player?.isPlaying == true) player.stop()
-                player?.release()
-            }
+                pending.apply {
+                    setDataSource(file.absolutePath)
+                    setOnPreparedListener { ready ->
+                        if (!disposed) {
+                            audioDurationMs = ready.duration.toLong().coerceAtLeast(0L)
+                            mediaPlayer = ready
+                        }
+                    }
+                    setOnErrorListener { _, _, _ ->
+                        if (!disposed) {
+                            mediaPlayer = null
+                            isPlaying = false
+                            message = "无法播放此录音"
+                        }
+                        true
+                    }
+                    setOnCompletionListener {
+                        if (!disposed) {
+                            isPlaying = false
+                            playbackPosMs = audioDurationMs
+                        }
+                    }
+                    prepareAsync()
+                }
+            }.onFailure { pending.release() }.getOrNull()
+        }
+        onDispose {
+            disposed = true
+            player?.release()
             if (mediaPlayer === player) {
                 mediaPlayer = null
                 isPlaying = false
@@ -284,22 +299,18 @@ fun HistoryDetailScreen(
         }
     }
 
-    val activeSegmentIndex = remember(segments, playbackPosMs, isPlaying) {
-        if (segments.isEmpty() || (!isPlaying && playbackPosMs == 0L)) {
-            -1
-        } else {
-            val exact = segments.indexOfFirst { playbackPosMs in it.startMs..it.endMs }
-            if (exact >= 0) {
-                exact
-            } else {
-                segments.indexOfLast { it.startMs <= playbackPosMs }
-            }
+    val activeSegmentIndex by remember(sessionId) {
+        derivedStateOf {
+            if (!isPlaying && playbackPosMs == 0L) -1
+            else playbackSegmentIndex(segments, playbackPosMs)
         }
     }
     val activeSegmentId = segments.getOrNull(activeSegmentIndex)?.id
 
     LaunchedEffect(activeSegmentIndex, isPlaying) {
-        if (isPlaying && activeSegmentIndex >= 0) {
+        if (isPlaying && activeSegmentIndex >= 0 && !listState.isScrollInProgress &&
+            listState.layoutInfo.visibleItemsInfo.none { it.index == activeSegmentIndex }
+        ) {
             listState.animateScrollToItem(index = activeSegmentIndex)
         }
     }
@@ -656,7 +667,7 @@ fun HistoryDetailScreen(
             HorizontalDivider()
             AudioPlayerBar(
                 isPlaying = isPlaying,
-                positionMs = playbackPosMs,
+                readPosition = { playbackPosMs },
                 durationMs = audioDurationMs,
                 speed = playbackSpeed,
                 onTogglePlay = { togglePlayback() },
@@ -1113,13 +1124,14 @@ private fun RediarizeDialog(
 @Composable
 private fun AudioPlayerBar(
     isPlaying: Boolean,
-    positionMs: Long,
+    readPosition: () -> Long,
     durationMs: Long,
     speed: Float,
     onTogglePlay: () -> Unit,
     onSeek: (Long) -> Unit,
     onCycleSpeed: () -> Unit,
 ) {
+    val positionMs = readPosition()
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceVariant,

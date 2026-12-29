@@ -16,6 +16,11 @@ import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 
 private val Context.appSettingsDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "app_settings",
@@ -38,6 +43,14 @@ class SettingsRepository(context: Context) {
             }
         }
         .map { preferences -> preferences.toSettings() }
+
+    // Keep tab switches from rebuilding the screen with defaults before DataStore
+    // emits. Workers still read settings.first() for the persisted session snapshot.
+    val uiSettings = settings.stateIn(
+        CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        SharingStarted.Eagerly,
+        AppSettings.DEFAULTS,
+    )
 
     /** Applies every field of [settings] in a single transaction. */
     suspend fun update(settings: AppSettings) {

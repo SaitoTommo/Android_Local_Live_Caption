@@ -71,7 +71,7 @@ fun HistoryListScreen(onOpenSession: (Long) -> Unit) {
     var sharing by remember { mutableStateOf(false) }
     var duplicating by remember { mutableStateOf(false) }
 
-    val sessions by app.transcriptionRepository.observeSessions()
+    val sessions by remember(app) { app.transcriptionRepository.observeSessions() }
         .collectAsStateWithLifecycle(initialValue = emptyList())
 
     var query by rememberSaveable { mutableStateOf("") }
@@ -90,7 +90,9 @@ fun HistoryListScreen(onOpenSession: (Long) -> Unit) {
         }
     }
 
-    val filteredIds = remember(filtered) { filtered.map { it.id }.toSet() }
+    val filteredIds = remember(filtered, selectionMode) {
+        if (selectionMode) filtered.mapTo(mutableSetOf()) { it.id } else emptySet()
+    }
     val allFilteredSelected = filtered.isNotEmpty() && filteredIds.all { it in selectedIds }
 
     fun exitSelectionMode() {
@@ -415,7 +417,7 @@ private fun SessionRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = formatSessionDate(session.startedAt),
+                        text = remember(session.startedAt) { formatSessionDate(session.startedAt) },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -452,7 +454,7 @@ private fun SessionRow(
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
                 MetaChip(
-                    text = formatDuration(durationMs),
+                    text = remember(durationMs) { formatDuration(durationMs) },
                     containerColor = MaterialTheme.colorScheme.surfaceVariant,
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

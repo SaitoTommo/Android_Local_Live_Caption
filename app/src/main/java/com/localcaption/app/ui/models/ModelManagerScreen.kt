@@ -28,7 +28,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -44,7 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.localcaption.app.asr.ModelSpec
 import com.localcaption.app.asr.ModelTaskPhase
 import com.localcaption.app.asr.ModelTaskState
-import com.localcaption.app.asr.SherpaOnnxBridge
+import com.localcaption.app.asr.NativeStatus
 import com.localcaption.app.ui.common.MetaChip
 import com.localcaption.app.ui.common.formatBytes
 import com.localcaption.app.ui.common.rememberAppContainer
@@ -63,20 +62,11 @@ fun ModelManagerScreen() {
     val specs = remember { app.modelManager.specs() }
     val managerState by app.modelManager.state.collectAsStateWithLifecycle()
 
-    var checkKey by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        checkKey++
-        app.modelManager.refreshInstalled()
+        app.modelManager.requestInstalledRefresh()
     }
 
-    val nativeStatus = remember(checkKey) {
-        NativeStatus(
-            asr = SherpaOnnxBridge.isAsrAvailable,
-            vad = SherpaOnnxBridge.isVadAvailable,
-            speaker = SherpaOnnxBridge.isSpeakerEmbeddingAvailable,
-            smartTurn = com.localcaption.app.asr.smartturn.SmartTurnOrtBackend.isRuntimeAvailable(),
-        )
-    }
+    val nativeStatus by app.modelManager.nativeStatus.collectAsStateWithLifecycle()
 
     var importTarget by remember { mutableStateOf<ModelSpec?>(null) }
 
@@ -115,8 +105,8 @@ fun ModelManagerScreen() {
                 .weight(1f),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item(key = "native-status") {
-                NativeStatusCard(nativeStatus)
+            item(key = "native-status", contentType = "status") {
+                nativeStatus?.let { NativeStatusCard(it) } ?: Text("正在检查识别引擎…")
             }
 
             items(items = specs, key = { it.id }) { spec ->
@@ -147,13 +137,6 @@ fun ModelManagerScreen() {
         }
     }
 }
-
-private data class NativeStatus(
-    val asr: Boolean,
-    val vad: Boolean,
-    val speaker: Boolean,
-    val smartTurn: Boolean,
-)
 
 @Composable
 private fun NativeStatusCard(status: NativeStatus) {
