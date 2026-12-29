@@ -1,5 +1,8 @@
 package com.localcaption.app.ui.live
 
+import com.localcaption.app.localText
+import androidx.compose.ui.res.stringResource
+
 import android.Manifest
 import android.app.Activity
 import android.content.Context
@@ -186,7 +189,7 @@ fun LiveScreen(
         if (result.resultCode == Activity.RESULT_OK && uri != null && serviceState.audioSource == null) {
             hint = null
             runCatching { AudioImportService.start(context, uri) }
-                .onFailure { hint = "无法启动录音导入" }
+                .onFailure { hint = localText(R.string.live_could_not_start_import) }
         }
     }
     val isActive = serviceState.audioSource != null || imported != null
@@ -224,7 +227,7 @@ fun LiveScreen(
             val manager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE)
                 as? MediaProjectionManager
             if (manager == null) {
-                hint = "无法获取屏幕录制服务"
+                hint = localText(R.string.live_screen_capture_service_unavailable)
             } else {
                 hint = null
                 projectionLauncher.launch(manager.createScreenCaptureIntent())
@@ -274,7 +277,7 @@ fun LiveScreen(
             }
         } else {
             startAfterOverlayGrant = false
-            hint = "未授予悬浮窗权限，字幕只在应用内显示"
+            hint = localText(R.string.live_overlay_permission_denied_captions_will_appear_only)
         }
     }
 
@@ -285,7 +288,7 @@ fun LiveScreen(
                 Uri.parse("package:${context.packageName}"),
             )
             runCatching { overlayPermissionLauncher.launch(intent) }
-                .onFailure { hint = "无法打开悬浮窗权限设置" }
+                .onFailure { hint = localText(R.string.live_could_not_open_overlay_permissions) }
         } else {
             CaptionForegroundService.toggleOverlay(context)
         }
@@ -313,7 +316,7 @@ fun LiveScreen(
             runCatching { overlayPermissionLauncher.launch(intent) }
                 .onFailure {
                     startAfterOverlayGrant = false
-                    hint = "无法打开悬浮窗权限设置"
+                    hint = localText(R.string.live_could_not_open_overlay_permissions)
                 }
         }
     }
@@ -360,7 +363,7 @@ fun LiveScreen(
                         translations[cue.segmentId] = it
                         importSource = it.sourceLanguage
                     }
-                    .onFailure { importError = it.message ?: "本地翻译失败" }
+                    .onFailure { importError = it.message ?: localText(R.string.live_local_translation_failed) }
             }
         }
     }
@@ -373,13 +376,13 @@ fun LiveScreen(
 
     val enginesLoading = imported?.let { it.running && it.smartTurn == null } ?: isInitializing
     val enginesActive = imported?.let { it.running || it.smartTurn != null } ?: isActive
-    val asrRuntime = if (runtime == null) RuntimeBadge("ASR 检查中") else resolveAsrRuntime(
+    val asrRuntime = if (runtime == null) RuntimeBadge(localText(R.string.live_asr_check)) else resolveAsrRuntime(
         isActive = enginesActive,
         isInitializing = enginesLoading,
         telemetry = imported?.telemetry ?: serviceState.telemetry,
         nativeAvailable = nativeAvailable,
     )
-    val smartTurnRuntime = if (runtime == null) RuntimeBadge("断句 检查中") else resolveSmartTurnRuntime(
+    val smartTurnRuntime = if (runtime == null) RuntimeBadge(localText(R.string.live_turn_check)) else resolveSmartTurnRuntime(
         settings = settings,
         modelInstalled = smartTurnInstalled,
         runtimeAvailable = smartTurnRuntimeAvailable,
@@ -390,11 +393,11 @@ fun LiveScreen(
 
     val resolvedStatusMessage = serviceState.statusMessage.ifBlank {
         when {
-            isStopping -> "正在识别剩余语音，请稍候…"
-            isInitializing -> "正在加载模型，请稍候…"
-            serviceState.isPaused -> "识别已暂停"
-            isRunning -> "正在聆听实时语音"
-            else -> "准备就绪"
+            isStopping -> localText(R.string.service_transcribing_remaining_audio_please_wait)
+            isInitializing -> localText(R.string.service_loading_model_please_wait)
+            serviceState.isPaused -> localText(R.string.live_transcription_paused)
+            isRunning -> localText(R.string.live_listening_for_speech)
+            else -> localText(R.string.live_ready)
         }
     }
 
@@ -440,16 +443,16 @@ fun LiveScreen(
         if (fileMode) {
             Text(
                 text = listOfNotNull(
-                    imported?.stage ?: "选择手机中的录音，在本机解析并保存到历史记录",
+                    imported?.stage ?: localText(R.string.live_choose_a_recording_to_transcribe_on_this),
                     when (imported?.smartTurn?.status) {
-                        SmartTurnStatus.DISABLED -> "语义断句已关闭，按停顿断句"
-                        SmartTurnStatus.MODEL_MISSING -> "缺少 Smart Turn 模型，按停顿断句"
-                        SmartTurnStatus.SILERO_MISSING -> "Silero VAD 不可用，按音量断句"
-                        SmartTurnStatus.RUNTIME_MISSING, SmartTurnStatus.FALLBACK -> "Smart Turn 不可用，按停顿断句"
+                        SmartTurnStatus.DISABLED -> localText(R.string.live_smart_turn_off_using_pauses)
+                        SmartTurnStatus.MODEL_MISSING -> localText(R.string.live_smart_turn_model_missing_using_pauses)
+                        SmartTurnStatus.SILERO_MISSING -> localText(R.string.live_silero_vad_unavailable_using_audio_levels)
+                        SmartTurnStatus.RUNTIME_MISSING, SmartTurnStatus.FALLBACK -> localText(R.string.live_smart_turn_unavailable_using_pauses)
                         else -> null
                     },
-                    if (localFallback && settings.translationEnabled) "仅使用本地 ML Kit 翻译" else null,
-                    if (settings.translationEnabled && !translationReady) "请先配置本地翻译引擎" else importError,
+                    if (localFallback && settings.translationEnabled) localText(R.string.live_on_device_ml_kit_only) else null,
+                    if (settings.translationEnabled && !translationReady) localText(R.string.live_set_up_local_translation_first) else importError,
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -505,24 +508,24 @@ fun LiveScreen(
             translationEnabled = settings.translationEnabled,
             translationReady = translationReady && importError == null,
             emptyTitle = when {
-                imported?.running == true -> "正在解析录音"
-                imported != null -> "未能完成导入"
-                fileMode -> "本地录音转字幕"
-                isStopping -> "正在收尾保存"
-                isInitializing -> "正在加载识别模型"
-                serviceState.isPaused -> "字幕已暂停"
-                isRunning -> "正在聆听…"
-                else -> "准备开始实时字幕"
+                imported?.running == true -> localText(R.string.live_transcribing_audio)
+                imported != null -> localText(R.string.live_import_failed)
+                fileMode -> localText(R.string.live_import_a_recording)
+                isStopping -> localText(R.string.live_finishing_and_saving)
+                isInitializing -> localText(R.string.live_loading_speech_model)
+                serviceState.isPaused -> localText(R.string.live_captions_paused)
+                isRunning -> localText(R.string.live_listening)
+                else -> localText(R.string.live_ready_for_captions)
             },
             emptyHint = when {
-                imported?.running == true -> "识别出的语句会依次显示在这里"
-                imported != null -> "返回后可重新选择录音"
-                fileMode -> "支持手机可解码的 M4A、MP3、WAV 等音频"
-                isStopping -> "正在识别最后一段缓存语音，请稍候…"
-                isInitializing -> "本地模型加载完成后将自动开始识别"
-                serviceState.isPaused -> "点击下方「继续」按钮恢复实时识别"
-                isRunning -> "语音内容将实时显示在这里"
-                else -> "选择音源后点击下方按钮，离线实时转写语音"
+                imported?.running == true -> localText(R.string.live_captions_will_appear_here_as_speech_is)
+                imported != null -> localText(R.string.live_go_back_to_choose_another_file)
+                fileMode -> localText(R.string.live_supports_m4a_mp3_wav_and_other_audio)
+                isStopping -> localText(R.string.live_transcribing_the_last_part_of_the_recording)
+                isInitializing -> localText(R.string.live_transcription_starts_when_the_local_model_is)
+                serviceState.isPaused -> localText(R.string.live_tap_resume_below_to_continue)
+                isRunning -> localText(R.string.live_live_captions_will_appear_here)
+                else -> localText(R.string.live_choose_an_audio_source_below_to_transcribe)
             },
             modifier = Modifier.weight(1f),
         )
@@ -537,7 +540,7 @@ fun LiveScreen(
                 modifier = Modifier.fillMaxWidth().height(52.dp),
                 shape = RoundedCornerShape(16.dp),
             ) {
-                Text(if (task.running) "取消导入" else "返回音源选择")
+                Text(if (task.running) localText(R.string.live_cancel_import) else localText(R.string.live_back_to_sources))
             }
         } else {
             ControlDock(
@@ -554,7 +557,7 @@ fun LiveScreen(
                 },
                 onStart = {
                     when {
-                        runtime == null -> hint = "正在检查识别引擎，请稍候"
+                        runtime == null -> hint = localText(R.string.live_checking_speech_engine_please_wait)
                         !fileMode -> startCapture()
                         !modelInstalled || !nativeAvailable -> onOpenModels()
                         else -> runCatching {
@@ -563,7 +566,7 @@ fun LiveScreen(
                                 type = "audio/*"
                                 putExtra(Intent.EXTRA_LOCAL_ONLY, true)
                             })
-                        }.onFailure { hint = "无法打开文件选择器" }
+                        }.onFailure { hint = localText(R.string.live_could_not_open_file_picker) }
                     }
                 },
                 onStop = { CaptionForegroundService.stop(context, promptSaveDialog = true) },
@@ -581,7 +584,7 @@ fun LiveScreen(
                 scope.launch {
                     app.transcriptionRepository.renameSession(prompt.sessionId, finalTitle)
                     ServiceStateHolder.dismissCompletedPrompt()
-                    hint = "已保存录音档案：$finalTitle"
+                    hint = localText(R.string.live_recording_saved, finalTitle)
                 }
             },
             onDismiss = {
@@ -605,14 +608,14 @@ private fun resolveAsrRuntime(
     telemetry: InferenceTelemetry,
     nativeAvailable: Boolean,
 ): RuntimeBadge {
-    if (!nativeAvailable) return RuntimeBadge("ASR 未就绪", isError = true)
-    if (!isActive) return RuntimeBadge("ASR 待启动")
-    if (isInitializing) return RuntimeBadge("ASR 加载中")
+    if (!nativeAvailable) return RuntimeBadge(localText(R.string.live_asr_unavailable), isError = true)
+    if (!isActive) return RuntimeBadge(localText(R.string.live_asr_idle))
+    if (isInitializing) return RuntimeBadge(localText(R.string.live_asr_loading))
     return when {
         telemetry.activeProvider == AppSettings.PROVIDER_NNAPI ->
             RuntimeBadge("ASR NNAPI", isNpuActive = true)
 
-        telemetry.fellBackFromNnapi -> RuntimeBadge("ASR CPU 回退", isError = true)
+        telemetry.fellBackFromNnapi -> RuntimeBadge(localText(R.string.live_asr_cpu_fallback), isError = true)
         else -> RuntimeBadge("ASR CPU")
     }
 }
@@ -627,30 +630,30 @@ private fun resolveSmartTurnRuntime(
 ): RuntimeBadge {
     if (!isActive) {
         return when {
-            !settings.semanticEndpointEnabled -> RuntimeBadge("断句 未启用")
-            !modelInstalled -> RuntimeBadge("断句 缺模型", isError = true)
-            !runtimeAvailable -> RuntimeBadge("断句 缺运行时", isError = true)
-            else -> RuntimeBadge("断句 待启动")
+            !settings.semanticEndpointEnabled -> RuntimeBadge(localText(R.string.live_turn_off))
+            !modelInstalled -> RuntimeBadge(localText(R.string.live_no_turn_model), isError = true)
+            !runtimeAvailable -> RuntimeBadge(localText(R.string.live_no_runtime), isError = true)
+            else -> RuntimeBadge(localText(R.string.live_turn_idle))
         }
     }
-    if (isInitializing) return RuntimeBadge("断句 加载中")
+    if (isInitializing) return RuntimeBadge(localText(R.string.live_turn_loading))
     return when (telemetry.status) {
-        SmartTurnStatus.DISABLED -> RuntimeBadge("停顿断句")
-        SmartTurnStatus.MODEL_MISSING -> RuntimeBadge("断句 缺模型", isError = true)
-        SmartTurnStatus.RUNTIME_MISSING -> RuntimeBadge("断句 缺运行时", isError = true)
+        SmartTurnStatus.DISABLED -> RuntimeBadge(localText(R.string.live_pauses))
+        SmartTurnStatus.MODEL_MISSING -> RuntimeBadge(localText(R.string.live_no_turn_model), isError = true)
+        SmartTurnStatus.RUNTIME_MISSING -> RuntimeBadge(localText(R.string.live_no_runtime), isError = true)
         SmartTurnStatus.SILERO_MISSING,
         SmartTurnStatus.FALLBACK,
-        -> RuntimeBadge("断句 回退", isError = true)
+        -> RuntimeBadge(localText(R.string.live_turn_fallback), isError = true)
 
         SmartTurnStatus.READY,
         SmartTurnStatus.RUNNING,
         -> when {
             telemetry.activeProvider == AppSettings.PROVIDER_NNAPI ->
-                RuntimeBadge("断句 NNAPI（含CPU）", isNpuActive = true)
+                RuntimeBadge(localText(R.string.live_nnapi_cpu), isNpuActive = true)
 
-            telemetry.fellBackFromNnapi -> RuntimeBadge("断句 CPU 回退", isError = true)
-            telemetry.activeProvider == null -> RuntimeBadge("断句 等待候选")
-            else -> RuntimeBadge("断句 CPU")
+            telemetry.fellBackFromNnapi -> RuntimeBadge(localText(R.string.live_turn_cpu_fallback), isError = true)
+            telemetry.activeProvider == null -> RuntimeBadge(localText(R.string.live_awaiting_pause))
+            else -> RuntimeBadge(localText(R.string.live_turn_cpu))
         }
     }
 }
@@ -706,7 +709,7 @@ private fun AlertsSection(
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            text = "当前识别模型尚未下载，请先下载模型",
+                            text = stringResource(R.string.live_download_the_selected_speech_model_to_get),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.weight(1f),
@@ -716,7 +719,7 @@ private fun AlertsSection(
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         ) {
                             Text(
-                                text = "去下载",
+                                text = stringResource(R.string.live_get_model),
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
@@ -742,7 +745,7 @@ private fun AlertsSection(
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            text = "未检测到 sherpa-onnx 原生库：请将 sherpa-onnx-*.aar 放入 app/libs/ 后重新构建。",
+                            text = stringResource(R.string.live_missing_sherpa_onnx_add_sherpa_onnx_aar),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                         )
@@ -842,7 +845,7 @@ private fun LiveMonitorCard(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
@@ -865,7 +868,7 @@ private fun LiveMonitorCard(
                 )
                 if (diagnostics.droppedChunks > 0L) {
                     Text(
-                        text = "队列丢弃 ${diagnostics.droppedChunks} 块",
+                        text = stringResource(R.string.live_dropped_blocks, diagnostics.droppedChunks),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error,
                         maxLines = 1,
@@ -879,7 +882,7 @@ private fun LiveMonitorCard(
 
             if (!isInitializing && telemetry.lastInferenceMs > 0L) {
                 val audioText = if (telemetry.lastAudioMs > 0L) {
-                    String.format(Locale.US, "%.1fs 音频 · ", telemetry.lastAudioMs / 1000f)
+                    String.format(Locale.US, localText(R.string.live_1fs_audio), telemetry.lastAudioMs / 1000f)
                 } else {
                     ""
                 }
@@ -889,7 +892,7 @@ private fun LiveMonitorCard(
                     ""
                 }
                 Text(
-                    text = "最近识别：${audioText}耗时 ${telemetry.lastInferenceMs} ms$rtfText",
+                    text = stringResource(R.string.live_last_ms, audioText, telemetry.lastInferenceMs, rtfText),
                     style = MaterialTheme.typography.labelSmall,
                     color = if (asrRuntime.isNpuActive) {
                         LiveActiveGreen
@@ -905,7 +908,7 @@ private fun LiveMonitorCard(
                 Text(
                     text = String.format(
                         Locale.US,
-                        "断句推理 p50 %d ms / p95 %d ms · 特征 p95 %d ms",
+                        localText(R.string.live_turn_p50_d_ms_p95_d_ms),
                         smartTurnTelemetry.inferenceP50Ms,
                         smartTurnTelemetry.inferenceP95Ms,
                         smartTurnTelemetry.featureP95Ms,
@@ -990,20 +993,20 @@ private fun AudioWaveformMeter(level: Float) {
             }
         }
         Text(
-            text = if (hasVoice) "已检测到声音信号" else "等待声音输入…",
+            text = if (hasVoice) localText(R.string.live_audio_detected) else localText(R.string.live_waiting_for_audio),
             style = MaterialTheme.typography.labelMedium,
             color = if (hasVoice) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
 
-private val recognitionLanguageOptions = listOf(
-    "auto" to "自动检测",
-    "zh" to "中文",
+private val recognitionLanguageOptions get() = listOf(
+    "auto" to localText(R.string.live_auto_detect),
+    "zh" to localText(R.string.lang_chinese),
     "en" to "English",
-    "ja" to "日本語",
-    "ko" to "한국어",
-    "yue" to "粤语",
+    "ja" to localText(R.string.live_japanese),
+    "ko" to localText(R.string.language_korean),
+    "yue" to localText(R.string.live_cantonese),
 )
 
 @Composable
@@ -1046,11 +1049,11 @@ private fun QuickConfigCard(
         append(languageLabel)
         append(" · ")
         if (translationEnabled && translationReady) {
-            append("译→${targetLanguage.displayName}")
+            append(localText(R.string.live_to, targetLanguage.displayName))
         } else if (translationEnabled) {
-            append("翻译未就绪")
+            append(localText(R.string.live_translation_unavailable))
         } else {
-            append("翻译关")
+            append(localText(R.string.live_translation_off))
         }
     }
 
@@ -1088,7 +1091,7 @@ private fun QuickConfigCard(
                     verticalArrangement = Arrangement.spacedBy(1.dp),
                 ) {
                     Text(
-                        text = "引擎与翻译",
+                        text = stringResource(R.string.live_speech_translation),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -1120,7 +1123,7 @@ private fun QuickConfigCard(
 
                 Icon(
                     imageVector = Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = if (expanded) "收起配置" else "展开配置",
+                    contentDescription = if (expanded) localText(R.string.live_collapse_settings) else localText(R.string.live_expand_settings),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .size(20.dp)
@@ -1155,7 +1158,7 @@ private fun QuickConfigCard(
                     ) {
                         Box(modifier = Modifier.weight(1.25f)) {
                             SelectorField(
-                                label = "识别模型",
+                                label = localText(R.string.live_speech_model),
                                 value = shortModelName,
                                 enabled = asrControlsEnabled,
                                 onClick = { modelMenu = true },
@@ -1178,7 +1181,7 @@ private fun QuickConfigCard(
 
                         Box(modifier = Modifier.weight(0.95f)) {
                             SelectorField(
-                                label = "语言提示",
+                                label = localText(R.string.live_speech_language),
                                 value = languageLabel,
                                 enabled = asrControlsEnabled,
                                 onClick = { languageMenu = true },
@@ -1202,7 +1205,7 @@ private fun QuickConfigCard(
 
                     if (!asrControlsEnabled) {
                         Text(
-                            text = "识别进行中，切换模型或语言将在下次开始时生效",
+                            text = stringResource(R.string.live_model_and_language_changes_apply_to_the),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1237,16 +1240,16 @@ private fun QuickConfigCard(
                             verticalArrangement = Arrangement.spacedBy(1.dp),
                         ) {
                             Text(
-                                text = "实时翻译",
+                                text = stringResource(R.string.service_live_translation),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
                                 text = when {
-                                    !translationReady -> translationError ?: "未安装或未配置当前翻译引擎"
+                                    !translationReady -> translationError ?: localText(R.string.live_set_up_the_selected_translation_engine)
                                     sourceLabel != null -> "$sourceLabel → ${targetLanguage.displayName}"
-                                    else -> "自动检测 → ${targetLanguage.displayName}"
+                                    else -> localText(R.string.service_auto, targetLanguage.displayName)
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (translationReady) {
@@ -1264,7 +1267,7 @@ private fun QuickConfigCard(
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                             ) {
                                 Text(
-                                    text = "去配置",
+                                    text = stringResource(R.string.engine_set_up),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                 )
@@ -1288,7 +1291,7 @@ private fun QuickConfigCard(
                     ) {
                         Box(modifier = Modifier.weight(1f)) {
                             SelectorField(
-                                label = "目标语言",
+                                label = localText(R.string.live_translate_to),
                                 value = targetLanguage.displayName,
                                 enabled = true,
                                 onClick = { targetMenu = true },
@@ -1311,7 +1314,7 @@ private fun QuickConfigCard(
 
                         Box(modifier = Modifier.weight(1f)) {
                             SelectorField(
-                                label = "翻译引擎",
+                                label = localText(R.string.live_translation),
                                 value = translationBackend.label,
                                 enabled = true,
                                 onClick = { backendMenu = true },
@@ -1379,7 +1382,8 @@ private fun SelectorField(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = value,
@@ -1636,7 +1640,7 @@ private fun LiveCaptionCard(
                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
                         ) {
                             Text(
-                                text = "最新",
+                                text = stringResource(R.string.live_latest),
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
@@ -1656,7 +1660,7 @@ private fun LiveCaptionCard(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     val sourceLabel = TranslationLanguage.fromCode(caption.sourceLanguage)
-                        ?.displayName ?: "原文"
+                        ?.displayName ?: localText(R.string.service_original)
                     Text(
                         text = "$sourceLabel · ${caption.text}",
                         style = MaterialTheme.typography.bodySmall,
@@ -1673,7 +1677,7 @@ private fun LiveCaptionCard(
                     )
                     if (translationEnabled && translationReady) {
                         Text(
-                            text = "正在翻译…",
+                            text = stringResource(R.string.live_translating),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
                         )
@@ -1743,12 +1747,14 @@ private fun ControlDock(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = if (audioSource == AudioSourceType.LOCAL_FILE) "选择录音并解析" else "开始实时字幕",
+                        text = if (audioSource == AudioSourceType.LOCAL_FILE) localText(R.string.live_choose_audio_and_transcribe) else localText(R.string.live_start_captions),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
             } else {
+                val config = androidx.compose.ui.platform.LocalConfiguration.current
+                val compact = config.screenWidthDp / config.fontScale < 420
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1761,7 +1767,7 @@ private fun ControlDock(
                             .weight(1.2f)
                             .height(50.dp),
                         shape = RoundedCornerShape(16.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        contentPadding = PaddingValues(horizontal = if (compact) 4.dp else 12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.error,
                             contentColor = MaterialTheme.colorScheme.onError,
@@ -1773,19 +1779,19 @@ private fun ControlDock(
                                 strokeWidth = 2.dp,
                                 color = MaterialTheme.colorScheme.onError,
                             )
-                        } else {
+                        } else if (!compact) {
                             Icon(
                                 imageVector = Icons.Rounded.Stop,
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
-                        Spacer(Modifier.width(6.dp))
+                        if (!compact || isStopping || isInitializing) Spacer(Modifier.width(6.dp))
                         Text(
                             text = when {
-                                isStopping -> "正在保存…"
-                                isInitializing -> "取消加载"
-                                else -> "停止"
+                                isStopping -> localText(R.string.live_saving)
+                                isInitializing -> localText(R.string.live_cancel)
+                                else -> localText(R.string.live_stop)
                             },
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -1799,16 +1805,18 @@ private fun ControlDock(
                             .weight(1f)
                             .height(50.dp),
                         shape = RoundedCornerShape(16.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp),
+                        contentPadding = PaddingValues(horizontal = if (compact) 4.dp else 10.dp),
                     ) {
-                        Icon(
-                            imageVector = if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
+                        if (!compact) {
+                            Icon(
+                                imageVector = if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                        }
                         Text(
-                            text = if (isPaused) "继续" else "暂停",
+                            text = if (isPaused) localText(R.string.live_resume) else localText(R.string.live_pause),
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                         )
@@ -1821,7 +1829,7 @@ private fun ControlDock(
                             .weight(1f)
                             .height(50.dp),
                         shape = RoundedCornerShape(16.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp),
+                        contentPadding = PaddingValues(horizontal = if (compact) 4.dp else 10.dp),
                         colors = if (isOverlayVisible) {
                             ButtonDefaults.filledTonalButtonColors(
                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -1831,14 +1839,16 @@ private fun ControlDock(
                             ButtonDefaults.filledTonalButtonColors()
                         },
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Layers,
-                            contentDescription = "悬浮字幕",
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
+                        if (!compact) {
+                            Icon(
+                                imageVector = Icons.Rounded.Layers,
+                                contentDescription = localText(R.string.live_floating_captions),
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                        }
                         Text(
-                            text = if (isOverlayVisible) "浮窗开" else "浮窗",
+                            text = if (isOverlayVisible) localText(R.string.live_overlay_on) else localText(R.string.live_overlay),
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                         )
@@ -1858,9 +1868,9 @@ private fun SourceSelector(
     modifier: Modifier = Modifier,
 ) {
     val options = listOf(
-        AudioSourceType.PLAYBACK_CAPTURE to "手机内录",
-        AudioSourceType.MICROPHONE to "麦克风收音",
-        AudioSourceType.LOCAL_FILE to "本地导入",
+        AudioSourceType.PLAYBACK_CAPTURE to localText(R.string.source_device),
+        AudioSourceType.MICROPHONE to localText(R.string.source_mic),
+        AudioSourceType.LOCAL_FILE to localText(R.string.source_import),
     )
 
     SingleChoiceSegmentedButtonRow(
@@ -1901,21 +1911,21 @@ private fun SaveSessionDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "保存本次录音档案",
+                text = stringResource(R.string.live_save_recording),
                 fontWeight = FontWeight.SemiBold,
             )
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = "已处理全部缓存语音，共识别 ${prompt.segmentCount} 段字幕 · 时长 ${formatDuration(prompt.durationMs)}",
+                    text = stringResource(R.string.live_all_audio_processed_captions_duration, prompt.segmentCount, formatDuration(prompt.durationMs)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("档案名称") },
+                    label = { Text(stringResource(R.string.live_recording_name)) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
@@ -1927,12 +1937,12 @@ private fun SaveSessionDialog(
                 onClick = { onSave(title) },
                 shape = RoundedCornerShape(12.dp),
             ) {
-                Text("保存")
+                Text(stringResource(R.string.history_save))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("保留默认名")
+                Text(stringResource(R.string.live_keep_name))
             }
         },
     )

@@ -1,4 +1,12 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.localcaption.app.ui.models
+
+import androidx.compose.foundation.layout.FlowRow
+
+import com.localcaption.app.R
+import com.localcaption.app.localText
+import androidx.compose.ui.res.stringResource
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -86,7 +94,7 @@ fun ModelManagerScreen() {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            text = "识别引擎",
+            text = stringResource(R.string.model_models),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.SemiBold,
         )
@@ -106,7 +114,7 @@ fun ModelManagerScreen() {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(key = "native-status", contentType = "status") {
-                nativeStatus?.let { NativeStatusCard(it) } ?: Text("正在检查识别引擎…")
+                nativeStatus?.let { NativeStatusCard(it) } ?: Text(localText(R.string.model_checking_speech_engine))
             }
 
             items(items = specs, key = { it.id }) { spec ->
@@ -126,9 +134,9 @@ fun ModelManagerScreen() {
 
             item(key = "footer") {
                 Text(
-                    text = "提示：模型保存在应用私有目录，卸载应用会一并删除；" +
-                        "下载服务器为 GitHub Releases / Hugging Face，国内网络可能需要代理。" +
-                        "Smart Turn v3.2 固定到官方版本并校验 SHA-256，下载或本地导入后会实际加载校验。",
+                    text = localText(R.string.model_uninstalling_this_app_deletes_its_private_model) +
+                        localText(R.string.model_downloads_use_github_releases_and_hugging_face) +
+                        localText(R.string.model_smart_turn_v3_2_uses_a_pinned),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 8.dp),
@@ -162,29 +170,29 @@ private fun NativeStatusCard(status: NativeStatus) {
                     tint = MaterialTheme.colorScheme.primary,
                 )
                 Text(
-                    text = "原生 sherpa-onnx",
+                    text = stringResource(R.string.model_native_sherpa_onnx),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Medium,
                 )
             }
-            NativeStatusRow("离线识别 (OfflineRecognizer)", status.asr)
-            NativeStatusRow("语音活动检测 (Silero VAD)", status.vad)
-            NativeStatusRow("说话人嵌入 (SpeakerEmbedding)", status.speaker)
-            NativeStatusRow("语义断句 (Smart Turn / ONNX Runtime)", status.smartTurn)
+            NativeStatusRow(localText(R.string.model_offline_speech_offlinerecognizer), status.asr)
+            NativeStatusRow(localText(R.string.model_voice_detection_silero_vad), status.vad)
+            NativeStatusRow(localText(R.string.model_speaker_embeddings), status.speaker)
+            NativeStatusRow(localText(R.string.model_smart_turn_onnx_runtime), status.smartTurn)
             Text(
                 text = if (status.asr) {
-                    "原生库已加载，可以开始识别。"
+                    localText(R.string.model_native_libraries_loaded_ready_to_transcribe)
                 } else {
-                    "未检测到 AAR：将 sherpa-onnx-*.aar 放入 app/libs/ 后重新 Sync / 构建，" +
-                        "识别与说话人分离能力才会启用。"
+                    localText(R.string.model_missing_aar_add_sherpa_onnx_aar_to) +
+                        localText(R.string.model_to_enable_transcription_and_speaker_detection)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (!status.smartTurn) {
                 Text(
-                    text = "Smart Turn 需要本地 ONNX Runtime Java/JNI bridge AAR；" +
-                        "缺失时语义断句会自动回退到 Silero 静音断句。",
+                    text = localText(R.string.model_smart_turn_requires_the_onnx_runtime_java) +
+                        localText(R.string.model_without_it_silero_detects_pauses_instead),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -210,7 +218,7 @@ private fun NativeStatusRow(label: String, available: Boolean) {
             },
         )
         Text(
-            text = "$label：${if (available) "可用" else "不可用"}",
+            text = stringResource(R.string.model_component_status, label, if (available) localText(R.string.available) else localText(R.string.unavailable)),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -219,10 +227,10 @@ private fun NativeStatusRow(label: String, available: Boolean) {
 
 /** Chinese label of a [ModelTaskPhase]. */
 private fun ModelTaskPhase.label(): String = when (this) {
-    ModelTaskPhase.DOWNLOADING -> "下载中"
-    ModelTaskPhase.EXTRACTING -> "正在解压"
-    ModelTaskPhase.IMPORTING -> "正在导入"
-    ModelTaskPhase.VERIFYING -> "正在校验文件"
+    ModelTaskPhase.DOWNLOADING -> localText(R.string.model_downloading)
+    ModelTaskPhase.EXTRACTING -> localText(R.string.model_extracting)
+    ModelTaskPhase.IMPORTING -> localText(R.string.model_importing)
+    ModelTaskPhase.VERIFYING -> localText(R.string.model_verifying_files)
 }
 
 /** Status line shown under the progress bar. */
@@ -282,9 +290,9 @@ private fun ModelCard(
                 }
                 MetaChip(
                     text = when {
-                        busy -> "处理中"
-                        installed -> "已安装"
-                        else -> "未安装"
+                        busy -> localText(R.string.model_processing)
+                        installed -> localText(R.string.model_installed)
+                        else -> localText(R.string.model_not_installed)
                     },
                     containerColor = if (installed) {
                         MaterialTheme.colorScheme.secondaryContainer
@@ -299,13 +307,13 @@ private fun ModelCard(
                 )
             }
 
-            Row(
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 MetaChip(text = formatBytes(spec.approxSizeBytes))
                 MetaChip(
-                    text = if (spec.isAsrModel) "ASR 模型" else "辅助模型",
+                    text = if (spec.isAsrModel) localText(R.string.model_speech_model) else localText(R.string.model_helper_model),
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
@@ -314,7 +322,8 @@ private fun ModelCard(
                 }
             }
 
-            spec.notes?.let { note ->
+            spec.notesRes?.let { noteRes ->
+                val note = stringResource(noteRes)
                 Text(
                     text = note,
                     style = MaterialTheme.typography.bodySmall,
@@ -338,9 +347,9 @@ private fun ModelCard(
                 )
             }
 
-            Row(
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 OutlinedButton(onClick = onDownload, enabled = !busy) {
                     Icon(
@@ -349,7 +358,7 @@ private fun ModelCard(
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
-                        text = if (installed) "重新下载" else "下载",
+                        text = if (installed) localText(R.string.model_download_again) else localText(R.string.model_download),
                         modifier = Modifier.padding(start = 6.dp),
                     )
                 }
@@ -359,15 +368,15 @@ private fun ModelCard(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Text(text = "本地导入", modifier = Modifier.padding(start = 6.dp))
+                    Text(text = localText(R.string.service_import), modifier = Modifier.padding(start = 6.dp))
                 }
                 if (busy) {
                     TextButton(onClick = onCancel) {
-                        Text(text = "取消", color = MaterialTheme.colorScheme.error)
+                        Text(text = localText(R.string.service_cancel), color = MaterialTheme.colorScheme.error)
                     }
                 } else if (installed) {
                     TextButton(onClick = onDelete) {
-                        Text(text = "删除", color = MaterialTheme.colorScheme.error)
+                        Text(text = localText(R.string.history_delete), color = MaterialTheme.colorScheme.error)
                     }
                 }
                 spec.sourceUrl?.let { url ->
@@ -376,7 +385,7 @@ private fun ModelCard(
                             runCatching { uriHandler.openUri(url) }
                         },
                     ) {
-                        Text(text = "来源")
+                        Text(text = localText(R.string.model_source))
                     }
                 }
             }

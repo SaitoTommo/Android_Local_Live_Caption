@@ -1,5 +1,8 @@
 package com.localcaption.app.translate
 
+import com.localcaption.app.R
+import com.localcaption.app.localText
+
 import android.content.Context
 import android.util.LruCache
 import com.localcaption.app.data.model.TranslationLanguage
@@ -65,7 +68,7 @@ class TranslationManager(
         asrLanguageHint: String? = null,
     ): Result<TranslationResult> {
         if (text.isBlank()) {
-            return Result.failure(IllegalArgumentException("文本为空"))
+            return Result.failure(IllegalArgumentException(localText(R.string.engine_empty_text)))
         }
         val backendId = TranslationBackendId.fromKey(settings.translationBackend)
         if (backendId == TranslationBackendId.ONLINE) {

@@ -1,5 +1,8 @@
 package com.localcaption.app.asr
 
+import com.localcaption.app.R
+import com.localcaption.app.localText
+
 import android.os.SystemClock
 import android.util.Log
 import com.localcaption.app.data.model.AsrModelType
@@ -166,7 +169,7 @@ class SherpaAsrEngine(
             lastInitAttemptAtMs = now
 
             if (!SherpaOnnxBridge.isAsrAvailable) {
-                initError = "sherpa-onnx 未集成（将 sherpa-onnx-*.aar 放入 app/libs/）"
+                initError = localText(R.string.audio_missing_sherpa_onnx_add_sherpa_onnx_aar)
                 return null
             }
 
@@ -180,7 +183,7 @@ class SherpaAsrEngine(
             )
             recognizer = created
             initError = if (created == null) {
-                "未安装模型 ${modelType.displayName}"
+                localText(R.string.audio_model_not_installed, modelType.displayName)
             } else {
                 null
             }

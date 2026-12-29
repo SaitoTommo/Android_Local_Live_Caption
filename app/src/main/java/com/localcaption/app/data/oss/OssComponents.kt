@@ -1,15 +1,18 @@
 package com.localcaption.app.data.oss
 
+import com.localcaption.app.R
+import com.localcaption.app.localText
+
 /** Groups shown in the open-source licenses screen. */
-enum class OssCategory(val title: String) {
-    ALGORITHM("算法与移植代码"),
-    INFERENCE("语音识别与推理"),
-    MODELS("离线模型"),
-    UI("界面与平台"),
-    NETWORK_STORAGE("网络、存储与加密"),
-    TRANSLATION("翻译"),
-    TEST_ONLY("仅测试使用"),
-    CLOSED_SOURCE("闭源服务（非开源）"),
+enum class OssCategory(val titleRes: Int) {
+    ALGORITHM(R.string.oss_algorithms_and_ports),
+    INFERENCE(R.string.oss_speech_recognition_and_inference),
+    MODELS(R.string.oss_offline_models),
+    UI(R.string.oss_interface_and_platform),
+    NETWORK_STORAGE(R.string.oss_networking_storage_and_encryption),
+    TRANSLATION(R.string.oss_translation),
+    TEST_ONLY(R.string.oss_tests_only),
+    CLOSED_SOURCE(R.string.oss_proprietary_services),
 }
 
 /**
@@ -69,13 +72,13 @@ object OssComponents {
         OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     """.trimIndent()
 
-    val all: List<OssComponent> = listOf(
+    val all: List<OssComponent> get() = listOf(
         // region Algorithm / ported code
         OssComponent(
             name = "Pipecat Smart Turn v3.2",
             category = OssCategory.ALGORITHM,
-            purpose = "语义端点检测模型与官方推理/特征提取参考实现；本应用移植了其 Whisper " +
-                "log-mel 特征流程。",
+            purpose = localText(R.string.oss_semantic_endpoint_model_and_reference_implementation_this) +
+                localText(R.string.oss_log_mel_feature_extraction_pipeline),
             licenseLabel = "BSD-2-Clause",
             sourceUrl = "https://github.com/pipecat-ai/pipecat",
             licenseUrl = "https://github.com/pipecat-ai/pipecat/blob/main/LICENSE",
@@ -88,8 +91,8 @@ object OssComponents {
         OssComponent(
             name = "Hugging Face Transformers (Whisper feature extractor reference)",
             category = OssCategory.ALGORITHM,
-            purpose = "Pipecat 的 Whisper log-mel 特征实现派生自 Transformers 的 " +
-                "WhisperFeatureExtractor / audio_utils；本应用的 Kotlin 移植保留其数学步骤。",
+            purpose = localText(R.string.oss_pipecat_derives_its_whisper_log_mel_implementation) +
+                localText(R.string.oss_whisperfeatureextractor_and_audio_utils_the_kotlin_port),
             licenseLabel = "Apache-2.0",
             sourceUrl = "https://github.com/huggingface/transformers",
             licenseUrl = "https://github.com/huggingface/transformers/blob/main/LICENSE",
@@ -103,7 +106,7 @@ object OssComponents {
         OssComponent(
             name = "sherpa-onnx",
             category = OssCategory.INFERENCE,
-            purpose = "离线语音识别、Silero VAD 与说话人嵌入的 Android 原生运行时。",
+            purpose = localText(R.string.oss_android_runtime_for_offline_speech_recognition_silero),
             licenseLabel = "Apache-2.0",
             sourceUrl = "https://github.com/k2-fsa/sherpa-onnx",
             licenseUrl = "https://github.com/k2-fsa/sherpa-onnx/blob/master/LICENSE",
@@ -111,8 +114,8 @@ object OssComponents {
         OssComponent(
             name = "ONNX Runtime",
             category = OssCategory.INFERENCE,
-            purpose = "Smart Turn v3.2 的 ONNX 推理运行时；Java/JNI 桥接与 " +
-                "sherpa-onnx 内置的 1.28.2 原生库同进程共存。",
+            purpose = localText(R.string.oss_onnx_inference_for_smart_turn_v3_2) +
+                localText(R.string.oss_the_native_1_28_2_library_bundled),
             licenseLabel = "MIT",
             sourceUrl = "https://github.com/microsoft/onnxruntime",
             licenseUrl = "https://opensource.org/licenses/MIT",
@@ -128,7 +131,7 @@ object OssComponents {
         OssComponent(
             name = "Smart Turn v3.2 (smart-turn-v3.2-cpu.onnx)",
             category = OssCategory.MODELS,
-            purpose = "判断当前停顿是否真的说完；输入 [1,80,800] log-mel 特征，输出完成概率。",
+            purpose = localText(R.string.oss_estimates_the_probability_that_a_speaker_has),
             licenseLabel = "BSD-2-Clause",
             sourceUrl = "https://huggingface.co/pipecat-ai/smart-turn-v3",
             licenseUrl = "https://huggingface.co/pipecat-ai/smart-turn-v3",
@@ -139,7 +142,7 @@ object OssComponents {
         OssComponent(
             name = "Silero VAD",
             category = OssCategory.MODELS,
-            purpose = "16 kHz 语音活动检测，根据停顿时长产生候选断句位置。",
+            purpose = localText(R.string.oss_16_khz_voice_activity_detection_pauses_mark),
             licenseLabel = "MIT",
             sourceUrl = "https://github.com/snakers4/silero-vad",
             licenseUrl = "https://github.com/snakers4/silero-vad/blob/master/LICENSE",
@@ -147,7 +150,7 @@ object OssComponents {
         OssComponent(
             name = "Qwen3-ASR 0.6B (INT8)",
             category = OssCategory.MODELS,
-            purpose = "高精度中英等多语种离线语音识别模型。",
+            purpose = localText(R.string.oss_high_accuracy_offline_speech_recognition_for_chinese),
             licenseLabel = "Apache-2.0",
             sourceUrl = "https://huggingface.co/Qwen/Qwen3-ASR-0.6B",
             licenseUrl = "https://huggingface.co/Qwen/Qwen3-ASR-0.6B",
@@ -155,17 +158,17 @@ object OssComponents {
         OssComponent(
             name = "SenseVoice Small (INT8)",
             category = OssCategory.MODELS,
-            purpose = "中/英/日/韩/粤多语种离线识别与情感/事件标签模型。",
-            licenseLabel = "模型：FunASR Model Open Source License Agreement；源码：MIT",
+            purpose = localText(R.string.oss_offline_mandarin_english_japanese_korean_and_cantonese),
+            licenseLabel = localText(R.string.oss_model_funasr_model_open_source_license_agreement),
             sourceUrl = "https://huggingface.co/FunAudioLLM/SenseVoiceSmall",
             licenseUrl = "https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE",
-            notice = "模型权重使用 FunASR Model Open Source License Agreement，不等同于 " +
-                "Apache-2.0；请以模型卡与许可证正文为准。",
+            notice = localText(R.string.oss_the_funasr_model_open_source_license_agreement) +
+                localText(R.string.oss_see_the_model_card_and_license_for),
         ),
         OssComponent(
             name = "Paraformer-zh Small (INT8)",
             category = OssCategory.MODELS,
-            purpose = "轻量快速中文/英文离线识别模型。",
+            purpose = localText(R.string.oss_fast_lightweight_offline_recognition_for_chinese_and),
             licenseLabel = "Apache-2.0",
             sourceUrl = "https://huggingface.co/funasr/paraformer-zh",
             licenseUrl = "https://huggingface.co/funasr/paraformer-zh",
@@ -173,7 +176,7 @@ object OssComponents {
         OssComponent(
             name = "3D-Speaker (ERES2Net)",
             category = OssCategory.MODELS,
-            purpose = "说话人声纹嵌入，用于实时/离线说话人聚类。",
+            purpose = localText(R.string.oss_voice_embeddings_for_live_and_offline_speaker),
             licenseLabel = "Apache-2.0",
             sourceUrl = "https://github.com/modelscope/3D-Speaker",
             licenseUrl = "https://github.com/modelscope/3D-Speaker/blob/main/LICENSE",
@@ -181,7 +184,7 @@ object OssComponents {
         OssComponent(
             name = "Qwen3.5-0.8B (LiteRT-LM, INT8)",
             category = OssCategory.MODELS,
-            purpose = "可选本地翻译模型；仅在用户选择本地 LLM 翻译时使用。",
+            purpose = localText(R.string.oss_optional_on_device_model_for_local_llm),
             licenseLabel = "Apache-2.0",
             sourceUrl = "https://huggingface.co/Qwen/Qwen3.5-0.8B",
             licenseUrl = "https://huggingface.co/Qwen/Qwen3.5-0.8B",
@@ -192,7 +195,7 @@ object OssComponents {
         OssComponent(
             name = "AndroidX Core / Activity / Lifecycle / Navigation",
             category = OssCategory.UI,
-            purpose = "Android 生命周期、Activity 结果、Compose Navigation 与兼容层。",
+            purpose = localText(R.string.oss_android_lifecycle_activity_results_compose_navigation_and),
             licenseLabel = "Apache-2.0",
             sourceUrl = "https://developer.android.com/jetpack/androidx",
             licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0",
@@ -200,7 +203,7 @@ object OssComponents {
         OssComponent(
             name = "Jetpack Compose (UI, Material 3, Icons)",
             category = OssCategory.UI,
-            purpose = "应用全部 Compose 界面、Material 3 组件与图标。",
+            purpose = localText(R.string.oss_compose_ui_material_3_components_and_icons),
             licenseLabel = "Apache-2.0",
             sourceUrl = "https://developer.android.com/jetpack/compose",
             licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0",
@@ -208,7 +211,7 @@ object OssComponents {
         OssComponent(
             name = "AndroidX Room",
             category = OssCategory.UI,
-            purpose = "会话、字幕、说话人的本地 SQLite 持久化。",
+            purpose = localText(R.string.oss_local_sqlite_storage_for_sessions_captions_and),
             licenseLabel = "Apache-2.0",
             sourceUrl = "https://developer.android.com/jetpack/androidx/releases/room",
             licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0",
@@ -216,7 +219,7 @@ object OssComponents {
         OssComponent(
             name = "AndroidX DataStore",
             category = OssCategory.UI,
-            purpose = "设置项的本地持久化（包括语义断句和 Smart Turn NNAPI 开关）。",
+            purpose = localText(R.string.oss_stores_preferences_including_smart_turn_and_nnapi),
             licenseLabel = "Apache-2.0",
             sourceUrl = "https://developer.android.com/jetpack/androidx/releases/datastore",
             licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0",
@@ -227,7 +230,7 @@ object OssComponents {
         OssComponent(
             name = "Kotlin Standard Library & kotlinx.coroutines",
             category = OssCategory.NETWORK_STORAGE,
-            purpose = "应用语言运行时、协程与 Flow 数据流。",
+            purpose = localText(R.string.oss_language_runtime_coroutines_and_flow_streams),
             licenseLabel = "Apache-2.0",
             sourceUrl = "https://github.com/Kotlin/kotlinx.coroutines",
             licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0",
@@ -235,7 +238,7 @@ object OssComponents {
         OssComponent(
             name = "OkHttp",
             category = OssCategory.NETWORK_STORAGE,
-            purpose = "模型下载与可选在线翻译 HTTP 客户端。",
+            purpose = localText(R.string.oss_http_client_for_model_downloads_and_optional),
             licenseLabel = "Apache-2.0",
             sourceUrl = "https://github.com/square/okhttp",
             licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0",
@@ -243,7 +246,7 @@ object OssComponents {
         OssComponent(
             name = "Apache Commons Compress",
             category = OssCategory.NETWORK_STORAGE,
-            purpose = "sherpa-onnx 模型 .tar.bz2 归档的流式解压。",
+            purpose = localText(R.string.oss_streaming_decompression_of_sherpa_onnx_tar_bz2),
             licenseLabel = "Apache-2.0",
             sourceUrl = "https://commons.apache.org/proper/commons-compress/",
             licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0",
@@ -251,7 +254,7 @@ object OssComponents {
         OssComponent(
             name = "AndroidX Security Crypto",
             category = OssCategory.NETWORK_STORAGE,
-            purpose = "在线翻译 API Key 的本地加密存储。",
+            purpose = localText(R.string.oss_encrypted_storage_for_online_translation_api_keys),
             licenseLabel = "Apache-2.0",
             sourceUrl = "https://developer.android.com/jetpack/androidx/releases/security",
             licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0",
@@ -262,7 +265,7 @@ object OssComponents {
         OssComponent(
             name = "LiteRT-LM",
             category = OssCategory.TRANSLATION,
-            purpose = "在设备上加载 Qwen3.5-0.8B 本地翻译模型。",
+            purpose = localText(R.string.oss_runs_the_qwen3_5_0_8b_translation),
             licenseLabel = "Apache-2.0",
             sourceUrl = "https://github.com/google-ai-edge/LiteRT-LM",
             licenseUrl = "https://github.com/google-ai-edge/LiteRT-LM/blob/main/LICENSE",
@@ -270,12 +273,12 @@ object OssComponents {
         OssComponent(
             name = "Google ML Kit Translate",
             category = OssCategory.CLOSED_SOURCE,
-            purpose = "可选的端侧翻译引擎；通过 Google Play 服务下载语言包。",
-            licenseLabel = "ML Kit Terms of Service（闭源，非开源）",
+            purpose = localText(R.string.oss_optional_on_device_translation_with_language_packs),
+            licenseLabel = localText(R.string.oss_ml_kit_terms_of_service_proprietary),
             sourceUrl = "https://developers.google.com/ml-kit/vision/translation",
             licenseUrl = "https://developers.google.com/ml-kit/terms",
-            notice = "ML Kit 是 Google 的闭源 SDK，不适用 Apache/MIT 等开源许可证；" +
-                "仅在使用该翻译引擎时需要接受其服务条款。",
+            notice = localText(R.string.oss_ml_kit_is_a_proprietary_google_sdk) +
+                localText(R.string.oss_its_terms_of_service_apply_when_you),
             closedSource = true,
         ),
         // endregion
@@ -284,7 +287,7 @@ object OssComponents {
         OssComponent(
             name = "JUnit 4",
             category = OssCategory.TEST_ONLY,
-            purpose = "JVM 单元测试与部分 Android instrumentation 测试运行器。",
+            purpose = localText(R.string.oss_jvm_unit_tests_and_android_instrumentation_test),
             licenseLabel = "Eclipse Public License 1.0",
             sourceUrl = "https://github.com/junit-team/junit4",
             licenseUrl = "https://www.eclipse.org/legal/epl-v10.html",
@@ -292,7 +295,7 @@ object OssComponents {
         OssComponent(
             name = "AndroidX Test (Runner / Rules / Ext JUnit)",
             category = OssCategory.TEST_ONLY,
-            purpose = "真机/模拟器上的 ONNX Runtime、Smart Turn 与 native 共存 smoke test。",
+            purpose = localText(R.string.oss_on_device_integration_tests_for_onnx_runtime),
             licenseLabel = "Apache-2.0",
             sourceUrl = "https://developer.android.com/training/testing",
             licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0",

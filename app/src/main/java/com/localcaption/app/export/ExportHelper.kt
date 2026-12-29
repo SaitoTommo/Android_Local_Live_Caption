@@ -1,5 +1,8 @@
 package com.localcaption.app.export
 
+import com.localcaption.app.R
+import com.localcaption.app.localText
+
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -13,10 +16,12 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-enum class ShareFormat(val label: String, val mimeType: String) {
-    TXT("TXT 文本", "text/plain"),
-    SRT("SRT 字幕", "application/x-subrip"),
-    WAV("原始录音（WAV）", "audio/wav"),
+enum class ShareFormat(private val labelRes: Int, val mimeType: String) {
+    TXT(R.string.file_plain_text_txt, "text/plain"),
+    SRT(R.string.file_subtitles_srt, "application/x-subrip"),
+    WAV(R.string.file_original_audio_wav, "audio/wav");
+
+    val label: String get() = localText(labelRes)
 }
 
 object ExportHelper {
@@ -39,19 +44,19 @@ object ExportHelper {
             val title = sanitizeFileName(session.title).take(64)
             val name = "$prefix${title}_$stamp.${format.name.lowercase(Locale.ROOT)}"
             val file = if (format == ShareFormat.WAV) {
-                check(session.endedAt != null) { "请先结束录音「${session.title}」" }
+                check(session.endedAt != null) { localText(R.string.file_stop_recording_first, session.title) }
                 checkNotNull(session.audioFilePath?.let { File(it) }?.takeIf { it.isFile && it.canRead() }) {
-                    "找不到「${session.title}」的原始录音"
+                    localText(R.string.file_original_audio_missing_for, session.title)
                 }
             } else {
-                val speakers = repository.getSpeakers(session.id).associate { it.id to it.label }
+                val speakers = repository.getSpeakers(session.id).associate { it.id to com.localcaption.app.speakerName(it.label) }
                 val segments = repository.getSegments(session.id)
                 val content = if (format == ShareFormat.SRT) {
                     formatSrt(segments, speakers, includeSpeaker = settings.exportIncludeSpeaker)
                 } else {
                     formatTxt(segments, speakers, settings.exportIncludeTimestamps, settings.exportIncludeSpeaker)
                 }
-                require(content.isNotBlank()) { "「${session.title}」没有可分享的字幕" }
+                require(content.isNotBlank()) { localText(R.string.file_no_captions_to_share_for, session.title) }
                 File(directory, name).apply { writeText(content, Charsets.UTF_8) }
             }
             FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file, name)

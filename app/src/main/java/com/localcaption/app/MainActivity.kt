@@ -25,6 +25,18 @@ import kotlinx.coroutines.flow.update
  * floating caption.
  */
 class MainActivity : ComponentActivity() {
+    private lateinit var attachedLanguage: String
+
+    override fun attachBaseContext(newBase: android.content.Context) {
+        attachedLanguage = AppLanguage.effective(newBase)
+        super.attachBaseContext(AppLanguage.localized(newBase, attachedLanguage))
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // A locale override can suppress recreation when system settings change.
+        if (attachedLanguage != AppLanguage.effective(this)) recreate()
+    }
 
     private val quickOverlayRequests = MutableStateFlow(0)
     private val openTranslateRequests = MutableStateFlow(0)
@@ -32,6 +44,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppLanguage.refresh(application)
         enableEdgeToEdge()
 
         // Only consume the launch intent on a fresh start; a configuration change

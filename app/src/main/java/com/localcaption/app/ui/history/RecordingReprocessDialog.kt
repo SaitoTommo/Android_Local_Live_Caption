@@ -1,5 +1,9 @@
 package com.localcaption.app.ui.history
 
+import com.localcaption.app.R
+import com.localcaption.app.localText
+import androidx.compose.ui.res.stringResource
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -99,38 +103,38 @@ internal fun RecordingReprocessDialog(
             dismissOnBackPress = current == null && !saving,
             dismissOnClickOutside = current == null && !saving,
         ),
-        title = { Text(if (ready) "重新处理成功" else "重新处理录音") },
+        title = { Text(if (ready) localText(R.string.history_processing_complete) else localText(R.string.history_reprocess_audio)) },
         text = {
             Column {
                 if (!running && !ready) {
-                    ReprocessCheckbox("重新识别文字", options.text, !options.boundaries) {
+                    ReprocessCheckbox(localText(R.string.history_transcribe_again), options.text, !options.boundaries) {
                         options = options.copy(text = it)
                     }
-                    ReprocessCheckbox("重新断句", options.boundaries, true) {
+                    ReprocessCheckbox(localText(R.string.history_split_captions_again), options.boundaries, true) {
                         options = options.copy(boundaries = it, text = options.text || it)
                     }
-                    ReprocessCheckbox("重新识别说话人", options.speakers, true) {
+                    ReprocessCheckbox(localText(R.string.history_identify_speakers_again_311), options.speakers, true) {
                         options = options.copy(speakers = it)
                     }
                     if (options.speakers) {
                         OutlinedTextField(
                             value = speakerCount,
                             onValueChange = { speakerCount = it.filter(Char::isDigit).take(2) },
-                            label = { Text("说话人人数（留空自动识别）") },
+                            label = { Text(stringResource(R.string.history_speaker_count_blank_for_auto)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             isError = !validCount,
-                            supportingText = if (validCount) null else ({ Text("请输入 1 至 32 人") }),
+                            supportingText = if (validCount) null else ({ Text(localText(R.string.history_enter_a_number_from_1_to_32)) }),
                             singleLine = true,
                         )
                     }
-                    if (options.boundaries) Text("重新断句需要重新识别文字，才能把原来混在同一句的内容拆开。")
+                    if (options.boundaries) Text(localText(R.string.history_changing_caption_boundaries_also_requires_a_new))
                 }
                 if (running) {
                     Text(current?.stage.orEmpty())
-                    Text("已生成 ${current?.cueCount ?: 0} 段字幕")
+                    Text(stringResource(R.string.history_captions_generated, current?.cueCount ?: 0))
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
-                if (ready) Text("共 ${preview.size} 段。确认后将替换原字幕。")
+                if (ready) Text(localText(R.string.history_captions_confirm_to_replace_the_original_captions, preview.size))
                 if (preview.isNotEmpty()) {
                     val labels = request?.speakers.orEmpty().associate { it.id to it.label }
                     LazyColumn(
@@ -140,7 +144,9 @@ internal fun RecordingReprocessDialog(
                     ) {
                         items(preview.size) { index ->
                             val cue = preview[index]
-                            val label = cue.speakerLabel ?: labels[cue.segment.speakerId]
+                            val label = (cue.speakerLabel ?: labels[cue.segment.speakerId])?.let {
+                                com.localcaption.app.speakerName(it)
+                            }
                             val timestamp = formatDuration(cue.segment.startMs)
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(10.dp)) {
@@ -165,7 +171,7 @@ internal fun RecordingReprocessDialog(
                     } else {
                         moveToBackground()
                     }
-                }) { Text("转到后台") }
+                }) { Text(localText(R.string.history_run_in_background)) }
                 ready && request != null -> TextButton(
                     enabled = !saving,
                     onClick = {
@@ -181,13 +187,13 @@ internal fun RecordingReprocessDialog(
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (failure: Exception) {
-                                error = failure.message ?: "保存失败"
+                                error = failure.message ?: localText(R.string.history_save_failed)
                             } finally {
                                 saving = false
                             }
                         }
                     },
-                ) { Text("替换字幕") }
+                ) { Text(localText(R.string.history_replace_captions)) }
                 else -> TextButton(
                     enabled = validCount && (status == null || current != null) &&
                         (options.text || options.boundaries || options.speakers),
@@ -199,10 +205,10 @@ internal fun RecordingReprocessDialog(
                                 session, audio, original, speakers, options.copy(expectedSpeakers = count),
                             ))
                         } catch (failure: Exception) {
-                            error = failure.message ?: "无法开始录音处理"
+                            error = failure.message ?: localText(R.string.history_could_not_process_recording)
                         }
                     },
-                ) { Text("开始处理") }
+                ) { Text(localText(R.string.history_start)) }
             }
         },
         dismissButton = {
@@ -213,7 +219,7 @@ internal fun RecordingReprocessDialog(
                 } else {
                     close()
                 }
-            }) { Text(if (running) "取消处理" else "关闭") }
+            }) { Text(if (running) localText(R.string.history_cancel_job) else localText(R.string.history_close)) }
         },
     )
 }

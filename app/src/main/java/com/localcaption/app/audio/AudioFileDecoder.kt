@@ -1,5 +1,8 @@
 package com.localcaption.app.audio
 
+import com.localcaption.app.R
+import com.localcaption.app.localText
+
 import android.content.Context
 import android.media.AudioFormat
 import android.media.MediaCodec
@@ -14,7 +17,7 @@ import kotlinx.coroutines.flow.flow
 private fun MediaFormat.converter(): PcmConverter {
     val encoding = getInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
     require(encoding == AudioFormat.ENCODING_PCM_16BIT || encoding == AudioFormat.ENCODING_PCM_FLOAT) {
-        "请使用 16 位 PCM WAV 或手机支持的压缩录音"
+        localText(R.string.audio_use_a_16_bit_pcm_wav_or)
     }
     return PcmConverter(
         getInteger(MediaFormat.KEY_SAMPLE_RATE), getInteger(MediaFormat.KEY_CHANNEL_COUNT),
@@ -25,13 +28,13 @@ private fun MediaFormat.converter(): PcmConverter {
 internal fun decodeRecording(context: Context, uri: Uri, progress: (Int) -> Unit) = flow {
     val extractor = MediaExtractor()
     try {
-        require(uri.scheme == "content") { "请选择本地录音文件" }
+        require(uri.scheme == "content") { localText(R.string.audio_select_a_local_recording) }
         context.contentResolver.openAssetFileDescriptor(uri, "r")?.use {
             extractor.setDataSource(it)
-        } ?: error("无法读取录音")
+        } ?: error(localText(R.string.audio_cannot_read_recording))
         val track = (0 until extractor.trackCount).firstOrNull {
             extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
-        } ?: error("文件中没有可解码的音频")
+        } ?: error(localText(R.string.audio_no_supported_audio_track_found))
         extractor.selectTrack(track)
         val format = extractor.getTrackFormat(track)
         val duration = format.getLong(MediaFormat.KEY_DURATION, 0L)
@@ -52,7 +55,7 @@ internal fun decodeRecording(context: Context, uri: Uri, progress: (Int) -> Unit
             while (extractor.sampleTime >= 0) {
                 currentCoroutineContext().ensureActive()
                 val size = extractor.sampleSize
-                require(size in 1..(8L * 1024 * 1024)) { "录音数据块异常" }
+                require(size in 1..(8L * 1024 * 1024)) { localText(R.string.audio_invalid_audio_data_block) }
                 if (size > buffer.capacity()) buffer = ByteBuffer.allocateDirect(size.toInt())
                 buffer.clear()
                 val count = extractor.readSampleData(buffer, 0)

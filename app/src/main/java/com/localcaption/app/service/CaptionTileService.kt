@@ -1,5 +1,7 @@
 package com.localcaption.app.service
 
+import com.localcaption.app.localText
+
 import android.app.PendingIntent
 import android.content.Intent
 import android.graphics.drawable.Icon
@@ -70,12 +72,12 @@ class CaptionTileService : TileService() {
         val tile = qsTile ?: return
         val active = state.isRunning || state.audioSource != null
         tile.state = if (active) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        tile.label = getString(R.string.tile_caption_label)
+        tile.label = localText(R.string.tile_caption_label)
         tile.subtitle = when {
-            state.isPaused -> "已暂停"
-            state.isOverlayVisible -> "正在识别 · 悬浮窗显示中"
-            active -> "正在识别"
-            else -> "点击开启悬浮字幕"
+            state.isPaused -> localText(R.string.service_paused)
+            state.isOverlayVisible -> localText(R.string.service_transcribing_overlay_on)
+            active -> localText(R.string.service_transcribing_144)
+            else -> localText(R.string.service_tap_for_floating_captions)
         }
         tile.icon = Icon.createWithResource(this, R.drawable.ic_tile_caption)
         tile.updateTile()

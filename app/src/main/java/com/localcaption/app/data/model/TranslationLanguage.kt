@@ -1,5 +1,8 @@
 package com.localcaption.app.data.model
 
+import com.localcaption.app.R
+import com.localcaption.app.localText
+
 /**
  * Languages supported by the translation backends.
  *
@@ -8,29 +11,31 @@ package com.localcaption.app.data.model
  */
 enum class TranslationLanguage(
     val code: String,
-    val displayName: String,
+    private val displayNameRes: Int,
     val englishName: String,
 ) {
-    CHINESE("zh", "中文", "Chinese"),
-    ENGLISH("en", "英语", "English"),
-    JAPANESE("ja", "日语", "Japanese"),
-    KOREAN("ko", "韩语", "Korean"),
-    SPANISH("es", "西班牙语", "Spanish"),
-    FRENCH("fr", "法语", "French"),
-    GERMAN("de", "德语", "German"),
-    RUSSIAN("ru", "俄语", "Russian"),
-    PORTUGUESE("pt", "葡萄牙语", "Portuguese"),
-    ITALIAN("it", "意大利语", "Italian"),
-    ARABIC("ar", "阿拉伯语", "Arabic"),
-    THAI("th", "泰语", "Thai"),
-    VIETNAMESE("vi", "越南语", "Vietnamese"),
-    INDONESIAN("id", "印尼语", "Indonesian"),
-    HINDI("hi", "印地语", "Hindi"),
-    TURKISH("tr", "土耳其语", "Turkish"),
-    DUTCH("nl", "荷兰语", "Dutch"),
-    POLISH("pl", "波兰语", "Polish"),
-    UKRAINIAN("uk", "乌克兰语", "Ukrainian"),
+    CHINESE("zh", R.string.lang_chinese, "Chinese"),
+    ENGLISH("en", R.string.lang_english, "English"),
+    JAPANESE("ja", R.string.lang_japanese, "Japanese"),
+    KOREAN("ko", R.string.lang_korean, "Korean"),
+    SPANISH("es", R.string.lang_spanish, "Spanish"),
+    FRENCH("fr", R.string.lang_french, "French"),
+    GERMAN("de", R.string.lang_german, "German"),
+    RUSSIAN("ru", R.string.lang_russian, "Russian"),
+    PORTUGUESE("pt", R.string.lang_portuguese, "Portuguese"),
+    ITALIAN("it", R.string.lang_italian, "Italian"),
+    ARABIC("ar", R.string.lang_arabic, "Arabic"),
+    THAI("th", R.string.lang_thai, "Thai"),
+    VIETNAMESE("vi", R.string.lang_vietnamese, "Vietnamese"),
+    INDONESIAN("id", R.string.lang_indonesian, "Indonesian"),
+    HINDI("hi", R.string.lang_hindi, "Hindi"),
+    TURKISH("tr", R.string.lang_turkish, "Turkish"),
+    DUTCH("nl", R.string.lang_dutch, "Dutch"),
+    POLISH("pl", R.string.lang_polish, "Polish"),
+    UKRAINIAN("uk", R.string.lang_ukrainian, "Ukrainian"),
     ;
+
+    val displayName: String get() = localText(displayNameRes)
 
     companion object {
         const val AUTO = "auto"

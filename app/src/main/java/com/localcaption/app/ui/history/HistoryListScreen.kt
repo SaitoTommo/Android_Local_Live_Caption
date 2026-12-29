@@ -1,4 +1,12 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.localcaption.app.ui.history
+
+import androidx.compose.foundation.layout.FlowRow
+
+import com.localcaption.app.R
+import com.localcaption.app.localText
+import androidx.compose.ui.res.stringResource
 
 
 import androidx.compose.foundation.BorderStroke
@@ -121,14 +129,20 @@ fun HistoryListScreen(onOpenSession: (Long) -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 IconButton(onClick = { exitSelectionMode() }) {
-                    Icon(imageVector = Icons.Filled.Close, contentDescription = "取消选择")
+                    Icon(imageVector = Icons.Filled.Close, contentDescription = localText(R.string.history_cancel_selection))
                 }
                 Text(
-                    text = "已选 ${selectedIds.size} 项",
+                    text = stringResource(R.string.history_selected, selectedIds.size),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 TextButton(
                     onClick = {
                         selectedIds = if (allFilteredSelected) {
@@ -139,7 +153,7 @@ fun HistoryListScreen(onOpenSession: (Long) -> Unit) {
                     },
                     enabled = filtered.isNotEmpty(),
                 ) {
-                    Text(if (allFilteredSelected) "取消全选" else "全选")
+                    Text(if (allFilteredSelected) localText(R.string.history_clear_all) else localText(R.string.history_select_all))
                 }
                 HistoryShareButton(
                     sessions = sessions.filter { it.id in selectedIds },
@@ -154,18 +168,18 @@ fun HistoryListScreen(onOpenSession: (Long) -> Unit) {
                         scope.launch {
                             try {
                                 val copies = app.transcriptionRepository.duplicateSessions(ids)
-                                message = "已创建 ${copies.size} 个副本"
+                                message = localText(R.string.history_copies_created, copies.size)
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (failure: Exception) {
-                                message = "创建副本失败：${failure.message ?: "未知错误"}"
+                                message = localText(R.string.history_could_not_copy, failure.message ?: localText(R.string.unknown_error))
                             } finally {
                                 duplicating = false
                             }
                         }
                     },
                 ) {
-                    Icon(Icons.Filled.ContentCopy, contentDescription = "创建副本")
+                    Icon(Icons.Filled.ContentCopy, contentDescription = localText(R.string.history_make_a_copy))
                 }
                 Button(
                     onClick = { showBatchDeleteConfirm = true },
@@ -175,7 +189,7 @@ fun HistoryListScreen(onOpenSession: (Long) -> Unit) {
                         contentColor = MaterialTheme.colorScheme.onError,
                     ),
                 ) {
-                    Text("删除")
+                    Text(stringResource(R.string.history_delete))
                 }
             }
         } else {
@@ -184,7 +198,7 @@ fun HistoryListScreen(onOpenSession: (Long) -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "历史记录",
+                    text = stringResource(R.string.history_history),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
@@ -196,7 +210,7 @@ fun HistoryListScreen(onOpenSession: (Long) -> Unit) {
                             selectedIds = emptySet()
                         },
                     ) {
-                        Text("批量管理")
+                        Text(stringResource(R.string.history_select))
                     }
                 }
             }
@@ -207,7 +221,7 @@ fun HistoryListScreen(onOpenSession: (Long) -> Unit) {
             onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            placeholder = { Text("搜索标题…") },
+            placeholder = { Text(localText(R.string.history_search_titles)) },
             leadingIcon = {
                 Icon(imageVector = Icons.Filled.Search, contentDescription = null)
             },
@@ -223,8 +237,8 @@ fun HistoryListScreen(onOpenSession: (Long) -> Unit) {
         }
 
         when {
-            sessions.isEmpty() -> EmptyHistory("还没有字幕记录，去「实时字幕」页开始一次录制吧")
-            filtered.isEmpty() -> EmptyHistory("没有匹配「${query.trim()}」的记录")
+            sessions.isEmpty() -> EmptyHistory(localText(R.string.history_no_recordings_yet_start_a_session_in))
+            filtered.isEmpty() -> EmptyHistory(localText(R.string.history_no_matches_for, query.trim()))
             else -> LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -262,9 +276,9 @@ fun HistoryListScreen(onOpenSession: (Long) -> Unit) {
     pendingDelete?.let { session ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("删除这条记录？") },
+            title = { Text(stringResource(R.string.history_delete_recording)) },
             text = {
-                Text("「${session.title}」及其全部字幕、说话人信息和录音文件都会被删除，且无法恢复。")
+                Text(stringResource(R.string.history_this_permanently_deletes_its_captions_speaker_information, session.title))
             },
             confirmButton = {
                 TextButton(
@@ -274,18 +288,18 @@ fun HistoryListScreen(onOpenSession: (Long) -> Unit) {
                             runCatching {
                                 app.transcriptionRepository.deleteSession(session.id)
                             }.onSuccess {
-                                message = "已删除「${session.title}」"
+                                message = localText(R.string.history_deleted, session.title)
                             }.onFailure {
-                                message = "删除失败：${it.message ?: "未知错误"}"
+                                message = localText(R.string.history_could_not_delete, it.message ?: localText(R.string.unknown_error))
                             }
                         }
                     },
                 ) {
-                    Text("删除", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.history_delete), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("取消") }
+                TextButton(onClick = { pendingDelete = null }) { Text(localText(R.string.service_cancel)) }
             },
         )
     }
@@ -294,9 +308,9 @@ fun HistoryListScreen(onOpenSession: (Long) -> Unit) {
         val idsToDelete = selectedIds.toList()
         AlertDialog(
             onDismissRequest = { showBatchDeleteConfirm = false },
-            title = { Text("批量删除 ${idsToDelete.size} 条记录？") },
+            title = { Text(stringResource(R.string.history_delete_selected_recordings, idsToDelete.size)) },
             text = {
-                Text("选中的 ${idsToDelete.size} 条转录记录及其字幕、说话人信息和原始录音文件都会被彻底删除，且无法恢复。")
+                Text(stringResource(R.string.history_all_selected_recordings_their_captions_speaker_information, idsToDelete.size))
             },
             confirmButton = {
                 Button(
@@ -309,9 +323,9 @@ fun HistoryListScreen(onOpenSession: (Long) -> Unit) {
                                     app.transcriptionRepository.deleteSession(id)
                                 }
                             }.onSuccess {
-                                message = "已批量删除 ${idsToDelete.size} 条记录"
+                                message = localText(R.string.history_deleted_302, idsToDelete.size)
                             }.onFailure {
-                                message = "批量删除失败：${it.message ?: "未知错误"}"
+                                message = localText(R.string.history_could_not_delete_selection, it.message ?: localText(R.string.unknown_error))
                             }
                         }
                     },
@@ -320,11 +334,11 @@ fun HistoryListScreen(onOpenSession: (Long) -> Unit) {
                         contentColor = MaterialTheme.colorScheme.onError,
                     ),
                 ) {
-                    Text("确认删除")
+                    Text(stringResource(R.string.history_delete_304))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showBatchDeleteConfirm = false }) { Text("取消") }
+                TextButton(onClick = { showBatchDeleteConfirm = false }) { Text(localText(R.string.service_cancel)) }
             },
         )
     }
@@ -429,20 +443,20 @@ private fun SessionRow(
                     IconButton(onClick = onDelete, enabled = reprocessSummary == null) {
                         Icon(
                             imageVector = Icons.Filled.Delete,
-                            contentDescription = "删除",
+                            contentDescription = localText(R.string.history_delete),
                             tint = MaterialTheme.colorScheme.outline,
                         )
                     }
                 }
             }
 
-            Row(
+            FlowRow(
                 modifier = Modifier.padding(
                     start = if (selectionMode) 48.dp else 4.dp,
                     end = 10.dp,
                 ),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 MetaChip(
                     text = audioSourceLabel(session.audioSource),

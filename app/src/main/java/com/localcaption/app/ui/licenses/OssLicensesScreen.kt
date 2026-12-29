@@ -1,4 +1,12 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.localcaption.app.ui.licenses
+
+import androidx.compose.foundation.layout.FlowRow
+
+import com.localcaption.app.R
+import com.localcaption.app.localText
+import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -63,17 +71,17 @@ fun OssLicensesScreen(onBack: () -> Unit) {
             IconButton(onClick = onBack) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "返回",
+                    contentDescription = localText(R.string.history_back),
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "开源软件与许可",
+                    text = stringResource(R.string.license_open_source_licenses),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "仅列出应用实际集成、下载或移植的第三方组件",
+                    text = stringResource(R.string.license_includes_third_party_components_bundled_downloaded_or),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -89,9 +97,9 @@ fun OssLicensesScreen(onBack: () -> Unit) {
         ) {
             item(key = "intro") {
                 Text(
-                    text = "本应用自身代码遵循仓库根目录的 Apache-2.0 许可证。" +
-                        "下列组件按各自许可证分发；点击「项目主页」或「许可证」可打开官方页面。" +
-                        "闭源服务已单独标注，未按开源许可证描述。",
+                    text = localText(R.string.license_the_app_code_is_licensed_under_apache) +
+                        localText(R.string.license_each_component_has_its_own_license_tap) +
+                        localText(R.string.license_proprietary_services_are_marked_separately),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -100,7 +108,7 @@ fun OssLicensesScreen(onBack: () -> Unit) {
             OssComponents.all.groupBy { it.category }.forEach { (category, components) ->
                 item(key = "category-${category.name}") {
                     Text(
-                        text = category.title,
+                        text = stringResource(category.titleRes),
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(start = 4.dp, top = 8.dp),
@@ -145,7 +153,7 @@ fun OssLicensesScreen(onBack: () -> Unit) {
                 }
             },
             confirmButton = {
-                Button(onClick = { licenseDetail = null }) { Text("关闭") }
+                Button(onClick = { licenseDetail = null }) { Text(localText(R.string.history_close)) }
             },
         )
     }
@@ -183,7 +191,7 @@ private fun OssComponentCard(
                 )
                 if (component.closedSource) {
                     MetaTag(
-                        text = "闭源",
+                        text = stringResource(R.string.license_proprietary),
                         error = true,
                     )
                 }
@@ -194,7 +202,7 @@ private fun OssComponentCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = "许可证：${component.licenseLabel}",
+                text = stringResource(R.string.license_license, component.licenseLabel),
                 style = MaterialTheme.typography.labelSmall,
                 color = if (component.closedSource) {
                     MaterialTheme.colorScheme.error
@@ -209,9 +217,9 @@ private fun OssComponentCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Row(
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 TextButton(onClick = onOpenProject) {
                     Icon(
@@ -219,14 +227,14 @@ private fun OssComponentCard(
                         contentDescription = null,
                         modifier = Modifier.size(15.dp),
                     )
-                    Text("项目主页", modifier = Modifier.padding(start = 4.dp))
+                    Text(stringResource(R.string.license_project), modifier = Modifier.padding(start = 4.dp))
                 }
                 TextButton(onClick = onOpenLicense) {
-                    Text(if (component.closedSource) "服务条款" else "许可证")
+                    Text(if (component.closedSource) localText(R.string.license_terms) else localText(R.string.license_license_333))
                 }
                 onShowLicenseText?.let { show ->
                     TextButton(onClick = show) {
-                        Text("正文")
+                        Text(stringResource(R.string.license_full_text))
                     }
                 }
             }

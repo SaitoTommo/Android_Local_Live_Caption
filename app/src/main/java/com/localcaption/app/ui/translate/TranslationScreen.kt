@@ -1,4 +1,12 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.localcaption.app.ui.translate
+
+import androidx.compose.foundation.layout.FlowRow
+
+import com.localcaption.app.R
+import com.localcaption.app.localText
+import androidx.compose.ui.res.stringResource
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -92,9 +100,9 @@ fun TranslationScreen(onOpenHome: () -> Unit = {}) {
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             manager.liteRt.importFromUri(uri).onSuccess {
-                message = "已导入本地模型"
+                message = localText(R.string.translation_local_model_imported)
             }.onFailure {
-                message = "导入失败：${it.message ?: "未知错误"}"
+                message = localText(R.string.translation_import_failed, it.message ?: localText(R.string.unknown_error))
             }
         }
     }
@@ -114,22 +122,15 @@ fun TranslationScreen(onOpenHome: () -> Unit = {}) {
                 IconButton(onClick = onOpenHome) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "返回首页",
+                        contentDescription = localText(R.string.translation_back_to_home),
                     )
                 }
                 Text(
-                    text = "翻译引擎",
+                    text = stringResource(R.string.live_translation),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
-        }
-        item {
-            Text(
-                text = "字幕始终先显示原文；译文由所选引擎异步生成，不阻塞识别。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
         item {
             BackendSelector(
@@ -137,7 +138,7 @@ fun TranslationScreen(onOpenHome: () -> Unit = {}) {
                 onSelect = { backend ->
                     scope.launch {
                         app.settingsRepository.updateTranslationBackend(backend.key)
-                        message = "已切换到 ${backend.label}"
+                        message = localText(R.string.translation_switched_to, backend.label)
                     }
                 },
             )
@@ -160,31 +161,31 @@ fun TranslationScreen(onOpenHome: () -> Unit = {}) {
                 error = mlKitError,
                 onDownload = { source, target ->
                     scope.launch {
-                        message = "正在下载 ${source.displayName} / ${target.displayName} 语言包…"
+                        message = localText(R.string.translation_downloading_and_packs, source.displayName, target.displayName)
                         val first = manager.mlKit.downloadPack(source)
                         if (first.isSuccess && source != target) {
                             manager.mlKit.downloadPack(target)
                         }
-                        message = "语言包下载任务结束"
+                        message = localText(R.string.translation_language_pack_download_finished)
                     }
                 },
                 onDelete = { source, target ->
                     scope.launch {
                         manager.mlKit.deletePack(source)
                         if (source != target) manager.mlKit.deletePack(target)
-                        message = "已删除语言包"
+                        message = localText(R.string.translation_language_packs_removed)
                     }
                 },
                 onDownloadPack = { language ->
                     scope.launch {
                         manager.mlKit.downloadPack(language)
-                        message = "语言包任务结束：${language.displayName}"
+                        message = localText(R.string.translation_language_pack_task_finished, language.displayName)
                     }
                 },
                 onDeletePack = { language ->
                     scope.launch {
                         manager.mlKit.deletePack(language)
-                        message = "已删除 ${language.displayName} 语言包"
+                        message = localText(R.string.translation_removed_pack, language.displayName)
                     }
                 },
                 onUsePair = { source, target ->
@@ -194,7 +195,7 @@ fun TranslationScreen(onOpenHome: () -> Unit = {}) {
                         app.settingsRepository.updateTranslationBackend(
                             TranslationBackendId.MLKIT.key,
                         )
-                        message = "当前语言对：${source.displayName} → ${target.displayName}"
+                        message = localText(R.string.translation_current_pair, source.displayName, target.displayName)
                     }
                 },
                 onRefresh = {
@@ -216,7 +217,7 @@ fun TranslationScreen(onOpenHome: () -> Unit = {}) {
                 onCancel = { manager.liteRt.cancelDownload() },
                 onDelete = {
                     manager.liteRt.deleteModel()
-                    message = "已删除本地翻译模型"
+                    message = localText(R.string.translation_local_translation_model_removed)
                 },
                     onImport = { importLauncher.launch(arrayOf("*/*")) },
                 )
@@ -244,7 +245,7 @@ fun TranslationScreen(onOpenHome: () -> Unit = {}) {
                                 onlineModel = model,
                             ),
                         )
-                        message = "在线翻译配置已保存"
+                        message = localText(R.string.translation_online_settings_saved)
                     }
                 },
                 onTest = { provider, baseUrl, model, key ->
@@ -261,8 +262,8 @@ fun TranslationScreen(onOpenHome: () -> Unit = {}) {
                             ),
                         )
                         manager.testOnline(targetLanguage).fold(
-                            onSuccess = { message = "连接成功：${it.text}" },
-                            onFailure = { message = "连接失败：${it.message ?: "未知错误"}" },
+                            onSuccess = { message = localText(R.string.translation_connected, it.text) },
+                            onFailure = { message = localText(R.string.translation_connection_failed, it.message ?: localText(R.string.unknown_error)) },
                         )
                     }
                     },
@@ -270,7 +271,7 @@ fun TranslationScreen(onOpenHome: () -> Unit = {}) {
             }
             item {
                 Text(
-                    text = "提示：在线引擎会把字幕文本发送到你配置的服务；默认本地引擎不需要网络。",
+                    text = stringResource(R.string.translation_online_translation_sends_caption_text_to_your),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 12.dp),
@@ -292,8 +293,8 @@ private fun BackendSelector(
     onSelect: (TranslationBackendId) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("当前引擎", style = MaterialTheme.typography.labelLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.translation_translation_engine), style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TranslationBackendId.entries.forEach { backend ->
                 FilterChip(
                     selected = selected == backend,
@@ -367,14 +368,14 @@ private fun MlKitSection(
                         .weight(1f)
                         .padding(start = 8.dp),
                 ) {
-                    Text("ML Kit 端侧翻译", style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.translation_on_device_ml_kit), style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Google Play 服务 · 每个语言方向约 35MB",
+                        localText(R.string.translation_google_play_services_about_35_mb_per),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                TextButton(onClick = onRefresh) { Text("刷新") }
+                TextButton(onClick = onRefresh) { Text(localText(R.string.translation_refresh)) }
             }
             Text(
                 text = statusLabel(status),
@@ -405,10 +406,10 @@ private fun MlKitSection(
                         Text(pair.label, style = MaterialTheme.typography.bodyMedium)
                         Text(
                             text = when {
-                                busy -> "下载中…"
-                                ready -> "已安装"
-                                sourceReady || targetReady -> "缺少 ${if (!sourceReady) pair.source.displayName else pair.target.displayName} 包"
-                                else -> "未安装"
+                                busy -> localText(R.string.translation_downloading)
+                                ready -> localText(R.string.model_installed)
+                                sourceReady || targetReady -> localText(R.string.translation_missing_pack, if (!sourceReady) pair.source.displayName else pair.target.displayName)
+                                else -> localText(R.string.model_not_installed)
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = if (ready) {
@@ -419,9 +420,9 @@ private fun MlKitSection(
                         )
                     }
                     if (ready) {
-                        TextButton(onClick = { onUsePair(pair.source, pair.target) }) { Text("设为当前") }
+                        TextButton(onClick = { onUsePair(pair.source, pair.target) }) { Text(localText(R.string.translation_use)) }
                         TextButton(onClick = { onDelete(pair.source, pair.target) }) {
-                            Text("删除", color = MaterialTheme.colorScheme.error)
+                            Text(stringResource(R.string.history_delete), color = MaterialTheme.colorScheme.error)
                         }
                     } else {
                         OutlinedButton(
@@ -429,13 +430,13 @@ private fun MlKitSection(
                             enabled = !busy && status !is BackendStatus.Unsupported,
                         ) {
                             Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Text("下载", modifier = Modifier.padding(start = 4.dp))
+                            Text(stringResource(R.string.model_download), modifier = Modifier.padding(start = 4.dp))
                         }
                     }
                 }
             }
             Text(
-                text = "语言包（可单独下载，供上方目标语言使用）",
+                text = stringResource(R.string.translation_individual_language_packs),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -494,7 +495,7 @@ private fun LiteRtSection(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.Memory, contentDescription = null)
                 Text(
-                    text = "本地 LLM（LiteRT-LM）",
+                    text = stringResource(R.string.translation_local_llm_litert_lm),
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier
                         .weight(1f)
@@ -503,7 +504,7 @@ private fun LiteRtSection(
                 MetaChip(text = formatBytes(selected.sizeBytes))
             }
             Text(
-                text = "${selected.displayName} · 完全离线 · 首次加载需要几秒",
+                text = stringResource(R.string.translation_offline_first_load_takes_a_few_seconds, selected.displayName),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -522,16 +523,16 @@ private fun LiteRtSection(
                         )
                     }
                     if (isInstalled(model)) {
-                        MetaChip(text = "已安装")
+                        MetaChip(text = localText(R.string.model_installed))
                     }
                     if (model.id == selected.id) {
                         MetaChip(
-                            text = "当前",
+                            text = stringResource(R.string.translation_active),
                             containerColor = MaterialTheme.colorScheme.primaryContainer,
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                     } else {
-                        TextButton(onClick = { onSelect(model) }) { Text("选择") }
+                        TextButton(onClick = { onSelect(model) }) { Text(localText(R.string.translation_select)) }
                     }
                 }
             }
@@ -555,26 +556,26 @@ private fun LiteRtSection(
             error?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (installed) {
                     OutlinedButton(onClick = onDelete) {
-                        Text("删除模型", color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.translation_remove_model), color = MaterialTheme.colorScheme.error)
                     }
                 } else if (status is BackendStatus.Downloading) {
-                    OutlinedButton(onClick = onCancel) { Text("取消下载") }
+                    OutlinedButton(onClick = onCancel) { Text(localText(R.string.translation_cancel_download)) }
                 } else {
                     Button(onClick = onDownload) {
                         Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Text("下载模型", modifier = Modifier.padding(start = 4.dp))
+                        Text(stringResource(R.string.translation_download_model), modifier = Modifier.padding(start = 4.dp))
                     }
                 }
                 OutlinedButton(onClick = onImport) {
                     Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Text("本地导入", modifier = Modifier.padding(start = 4.dp))
+                    Text(stringResource(R.string.service_import), modifier = Modifier.padding(start = 4.dp))
                 }
             }
             Text(
-                text = "本地导入支持任意兼容的 .litertlm 模型；导入会替换当前模型。",
+                text = stringResource(R.string.translation_import_a_compatible_litertlm_file_to_replace),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -612,14 +613,14 @@ private fun OnlineSection(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.Cloud, contentDescription = null)
                 Text(
-                    text = "在线 API",
+                    text = stringResource(R.string.engine_online_api),
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier
                         .weight(1f)
                         .padding(start = 8.dp),
                 )
                 MetaChip(
-                    text = if (status is BackendStatus.Ready) "已配置" else "未配置",
+                    text = if (status is BackendStatus.Ready) localText(R.string.translation_configured) else localText(R.string.translation_not_set_up),
                     containerColor = if (status is BackendStatus.Ready) {
                         MaterialTheme.colorScheme.secondaryContainer
                     } else {
@@ -628,7 +629,7 @@ private fun OnlineSection(
                 )
             }
             Text(
-                text = "文本会发送到该服务；默认关闭，仅在选中在线引擎时使用。",
+                text = stringResource(R.string.translation_sends_text_to_this_provider_only_when),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )
@@ -655,7 +656,7 @@ private fun OnlineSection(
             OutlinedTextField(
                 value = baseUrl,
                 onValueChange = { baseUrl = it },
-                label = { Text("Base URL / 服务地址") },
+                label = { Text(stringResource(R.string.translation_base_url)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -663,7 +664,7 @@ private fun OnlineSection(
                 OutlinedTextField(
                     value = model,
                     onValueChange = { model = it },
-                    label = { Text("模型名（OpenAI 兼容）") },
+                    label = { Text(stringResource(R.string.translation_model_openai_compatible)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -679,18 +680,18 @@ private fun OnlineSection(
             error?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = { onSaved(provider, baseUrl, model, apiKey) },
                 ) {
-                    Text("保存配置")
+                    Text(stringResource(R.string.translation_save))
                 }
                 OutlinedButton(onClick = { onTest(provider, baseUrl, model, apiKey) }) {
-                    Text("测试连接")
+                    Text(stringResource(R.string.translation_test))
                 }
             }
             Text(
-                text = "测试会把 “Hello, this is a translation test.” 翻译成 ${target.displayName}。",
+                text = stringResource(R.string.translation_translate_hello_this_is_a_translation_test, target.displayName),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -699,10 +700,10 @@ private fun OnlineSection(
 }
 
 private fun statusLabel(status: BackendStatus): String = when (status) {
-    BackendStatus.NotConfigured -> "未配置 / 未下载"
+    BackendStatus.NotConfigured -> localText(R.string.translation_not_set_up_or_downloaded)
     is BackendStatus.Downloading -> status.text
     is BackendStatus.Loading -> status.text
-    BackendStatus.Ready -> "就绪"
-    is BackendStatus.Error -> "错误：${status.message}"
-    is BackendStatus.Unsupported -> "不支持"
+    BackendStatus.Ready -> localText(R.string.translation_ready)
+    is BackendStatus.Error -> localText(R.string.translation_error, status.message)
+    is BackendStatus.Unsupported -> localText(R.string.translation_unsupported)
 }

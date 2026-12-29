@@ -1,5 +1,10 @@
 package com.localcaption.app.ui.history
 
+import com.localcaption.app.R
+import com.localcaption.app.speakerName
+import com.localcaption.app.localText
+import androidx.compose.ui.res.stringResource
+
 import android.media.MediaPlayer
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -188,7 +193,7 @@ fun HistoryDetailScreen(
                 )
                 val translated = result.getOrNull()
                 if (translated == null) {
-                    translationError = result.exceptionOrNull()?.message ?: "翻译失败"
+                    translationError = result.exceptionOrNull()?.message ?: localText(R.string.service_translation_failed)
                     break
                 }
                 translations[segment.id] = translated
@@ -262,7 +267,7 @@ fun HistoryDetailScreen(
                         if (!disposed) {
                             mediaPlayer = null
                             isPlaying = false
-                            message = "无法播放此录音"
+                            message = localText(R.string.history_cannot_play_this_recording)
                         }
                         true
                     }
@@ -366,10 +371,10 @@ fun HistoryDetailScreen(
     recognitionSuccess?.let { result ->
         AlertDialog(
             onDismissRequest = { recognitionSuccess = null },
-            title = { Text("识别成功") },
+            title = { Text(stringResource(R.string.history_recognition_complete)) },
             text = { Text(result) },
             confirmButton = {
-                TextButton(onClick = { recognitionSuccess = null }) { Text("确定") }
+                TextButton(onClick = { recognitionSuccess = null }) { Text(localText(R.string.history_ok)) }
             },
         )
     }
@@ -386,7 +391,7 @@ fun HistoryDetailScreen(
             repository = app.transcriptionRepository,
             onDismiss = { showReprocess = false },
             onSaved = {
-                recognitionSuccess = "已保存重新处理的字幕。"
+                recognitionSuccess = localText(R.string.history_updated_captions_saved)
                 showReprocess = false
             },
         )
@@ -398,7 +403,7 @@ fun HistoryDetailScreen(
             title = {
                 Column {
                     Text(
-                        text = session?.title ?: "记录详情",
+                        text = session?.title ?: localText(R.string.history_recording),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.titleMedium,
@@ -417,7 +422,7 @@ fun HistoryDetailScreen(
                 IconButton(onClick = onBack) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "返回",
+                        contentDescription = localText(R.string.history_back),
                     )
                 }
             },
@@ -428,18 +433,18 @@ fun HistoryDetailScreen(
                         showRenameSession = true
                     },
                 ) {
-                    Icon(imageVector = Icons.Filled.Edit, contentDescription = "重命名")
+                    Icon(imageVector = Icons.Filled.Edit, contentDescription = localText(R.string.history_rename))
                 }
                 Box {
                     IconButton(onClick = { menuExpanded = true }) {
-                        Icon(imageVector = Icons.Filled.MoreVert, contentDescription = "更多")
+                        Icon(imageVector = Icons.Filled.MoreVert, contentDescription = localText(R.string.history_more))
                     }
                     DropdownMenu(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false },
                     ) {
                         DropdownMenuItem(
-                            text = { Text("重新处理录音") },
+                            text = { Text(localText(R.string.history_reprocess_audio)) },
                             enabled = session?.endedAt != null && audioFile != null && !rediarizing &&
                                 (reprocessStatus == null || sessionReprocess != null),
                             onClick = {
@@ -449,7 +454,7 @@ fun HistoryDetailScreen(
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text("创建副本") },
+                            text = { Text(localText(R.string.history_make_a_copy)) },
                             enabled = session?.endedAt != null && !duplicating,
                             onClick = {
                                 menuExpanded = false
@@ -457,11 +462,11 @@ fun HistoryDetailScreen(
                                 scope.launch {
                                     try {
                                         app.transcriptionRepository.duplicateSessions(listOf(sessionId))
-                                        message = "已创建副本"
+                                        message = localText(R.string.history_copy_created)
                                     } catch (cancelled: CancellationException) {
                                         throw cancelled
                                     } catch (failure: Exception) {
-                                        message = "创建副本失败：${failure.message ?: "未知错误"}"
+                                        message = localText(R.string.history_could_not_copy, failure.message ?: localText(R.string.unknown_error))
                                     } finally {
                                         duplicating = false
                                     }
@@ -502,13 +507,13 @@ fun HistoryDetailScreen(
         }
 
         TranslationControlBar(
-            title = "显示译文",
+            title = localText(R.string.history_show_translation),
             enabled = showTranslation,
             ready = translationReady,
             target = targetLanguage,
             sourceLabel = translations.values.lastOrNull()?.sourceLanguage?.displayName,
             statusText = translationError ?: if (translationBusy) {
-                "已翻译 $translationProgress/$translationTotal"
+                localText(R.string.history_translated, translationProgress, translationTotal)
             } else {
                 null
             },
@@ -527,9 +532,9 @@ fun HistoryDetailScreen(
             },
             onOpenTranslation = onOpenTranslate,
             actionLabel = if (translationBusy) {
-                "翻译中 $translationProgress/$translationTotal"
+                localText(R.string.history_translating, translationProgress, translationTotal)
             } else {
-                "翻译全部"
+                localText(R.string.history_translate_all)
             },
             actionEnabled = translationReady && !translationBusy && segments.isNotEmpty(),
             onAction = { requestTranslation() },
@@ -562,7 +567,7 @@ fun HistoryDetailScreen(
                         onClick = {
                             if (rediarizing) return@AssistChip
                             if (audioFile == null) {
-                                message = "该历史记录未保存原始音频，仅支持合并或重命名说话人；新录制的会话支持整段重识。"
+                                message = localText(R.string.history_no_audio_was_saved_you_can_rename)
                             } else {
                                 showRediarizeDialog = true
                             }
@@ -582,7 +587,7 @@ fun HistoryDetailScreen(
                                 )
                             }
                         },
-                        label = { Text(if (rediarizing) "整段分析中…" else "重识说话人") },
+                        label = { Text(if (rediarizing) localText(R.string.history_analyzing) else localText(R.string.history_identify_speakers)) },
                     )
                 }
 
@@ -598,7 +603,7 @@ fun HistoryDetailScreen(
                                     modifier = Modifier.size(16.dp),
                                 )
                             },
-                            label = { Text("合并说话人") },
+                            label = { Text(stringResource(R.string.history_merge_speakers)) },
                         )
                     }
                 }
@@ -607,9 +612,9 @@ fun HistoryDetailScreen(
                     AssistChip(
                         onClick = {
                             speakerToManage = speaker
-                            speakerLabelDraft = speaker.label
+                            speakerLabelDraft = speakerName(speaker.label)
                         },
-                        label = { Text(speaker.label) },
+                        label = { Text(speakerName(speaker.label)) },
                     )
                 }
             }
@@ -628,7 +633,7 @@ fun HistoryDetailScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "这次记录还没有字幕",
+                    text = stringResource(R.string.history_no_captions_yet),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -680,13 +685,13 @@ fun HistoryDetailScreen(
     if (showRenameSession) {
         AlertDialog(
             onDismissRequest = { showRenameSession = false },
-            title = { Text("重命名记录") },
+            title = { Text(stringResource(R.string.history_rename_recording)) },
             text = {
                 OutlinedTextField(
                     value = sessionTitleDraft,
                     onValueChange = { sessionTitleDraft = it },
                     singleLine = true,
-                    label = { Text("标题") },
+                    label = { Text(stringResource(R.string.history_title)) },
                 )
             },
             confirmButton = {
@@ -699,19 +704,19 @@ fun HistoryDetailScreen(
                                 runCatching {
                                     app.transcriptionRepository.renameSession(sessionId, title)
                                 }.onSuccess {
-                                    message = "已重命名"
+                                    message = localText(R.string.history_renamed)
                                 }.onFailure {
-                                    message = "重命名失败：${it.message ?: "未知错误"}"
+                                    message = localText(R.string.history_could_not_rename, it.message ?: localText(R.string.unknown_error))
                                 }
                             }
                         }
                     },
                 ) {
-                    Text("保存")
+                    Text(stringResource(R.string.history_save))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showRenameSession = false }) { Text("取消") }
+                TextButton(onClick = { showRenameSession = false }) { Text(localText(R.string.service_cancel)) }
             },
         )
     }
@@ -720,11 +725,11 @@ fun HistoryDetailScreen(
         val otherSpeakers = speakers.filter { it.id != speaker.id }
         AlertDialog(
             onDismissRequest = { speakerToManage = null },
-            title = { Text("管理「${speaker.label}」") },
+            title = { Text(stringResource(R.string.history_manage, speakerName(speaker.label))) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        text = "重命名后，该说话人的全部字幕都会同步更新：",
+                        text = stringResource(R.string.history_renaming_updates_all_captions_for_this_speaker),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -732,13 +737,13 @@ fun HistoryDetailScreen(
                         value = speakerLabelDraft,
                         onValueChange = { speakerLabelDraft = it },
                         singleLine = true,
-                        label = { Text("说话人名称") },
+                        label = { Text(stringResource(R.string.history_speaker_name)) },
                         modifier = Modifier.fillMaxWidth(),
                     )
                     if (otherSpeakers.isNotEmpty()) {
                         HorizontalDivider()
                         Text(
-                            text = "或将该说话人合并到：",
+                            text = stringResource(R.string.history_or_merge_into),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -760,13 +765,13 @@ fun HistoryDetailScreen(
                                                     targetSpeakerId = target.id,
                                                 )
                                             }.onSuccess {
-                                                message = "已将「${speaker.label}」合并到「${target.label}」"
+                                                message = localText(R.string.history_merged_into, speakerName(speaker.label), speakerName(target.label))
                                             }.onFailure {
-                                                message = "合并失败：${it.message ?: "未知错误"}"
+                                                message = localText(R.string.history_merge_failed, it.message ?: localText(R.string.unknown_error))
                                             }
                                         }
                                     },
-                                    label = { Text(target.label) },
+                                    label = { Text(speakerName(target.label)) },
                                 )
                             }
                         }
@@ -778,24 +783,24 @@ fun HistoryDetailScreen(
                     onClick = {
                         val label = speakerLabelDraft.trim()
                         speakerToManage = null
-                        if (label.isNotEmpty() && label != speaker.label) {
+                        if (label.isNotEmpty() && label != speakerName(speaker.label)) {
                             scope.launch {
                                 runCatching {
                                     app.transcriptionRepository.renameSpeaker(speaker.id, label)
                                 }.onSuccess {
-                                    message = "已重命名为「$label」"
+                                    message = localText(R.string.history_renamed_to, label)
                                 }.onFailure {
-                                    message = "重命名失败：${it.message ?: "未知错误"}"
+                                    message = localText(R.string.history_could_not_rename, it.message ?: localText(R.string.unknown_error))
                                 }
                             }
                         }
                     },
                 ) {
-                    Text("保存名称")
+                    Text(stringResource(R.string.history_save_name))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { speakerToManage = null }) { Text("取消") }
+                TextButton(onClick = { speakerToManage = null }) { Text(localText(R.string.service_cancel)) }
             },
         )
     }
@@ -813,9 +818,9 @@ fun HistoryDetailScreen(
                             targetSpeakerId = target.id,
                         )
                     }.onSuccess {
-                        message = "已将「${source.label}」合并到「${target.label}」"
+                        message = localText(R.string.history_merged_into, speakerName(source.label), speakerName(target.label))
                     }.onFailure {
-                        message = "合并失败：${it.message ?: "未知错误"}"
+                        message = localText(R.string.history_merge_failed, it.message ?: localText(R.string.unknown_error))
                     }
                 }
             },
@@ -830,7 +835,7 @@ fun HistoryDetailScreen(
                 showRediarizeDialog = false
                 cancelTranslation()
                 rediarizing = true
-                message = "正在读取录音并分析说话人…"
+                message = localText(R.string.history_reading_audio_and_identifying_speakers)
                 scope.launch {
                     try {
                         val rediarized = OfflineSessionRediarizer.rediarize(
@@ -846,13 +851,13 @@ fun HistoryDetailScreen(
                             segmentSpeakerLabels = rediarized.segmentToSpeakerLabel,
                         )
                         message = null
-                        recognitionSuccess = "已更新说话人，共区分 ${rediarized.speakerCount} 位说话人。"
+                        recognitionSuccess = localText(R.string.history_speakers_identified, rediarized.speakerCount)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: OutOfMemoryError) {
-                        message = "手机可用内存不足。请先停止实时字幕或翻译，关闭占用内存的应用后重试。"
+                        message = localText(R.string.history_not_enough_memory_stop_live_captions_or)
                     } catch (err: Exception) {
-                        message = "重新识别失败：${err.message ?: "未知错误"}"
+                        message = localText(R.string.history_analysis_failed, err.message ?: localText(R.string.unknown_error))
                     } finally {
                         rediarizing = false
                     }
@@ -865,19 +870,19 @@ fun HistoryDetailScreen(
     editingSegment?.let { segment ->
         AlertDialog(
             onDismissRequest = { editingSegment = null },
-            title = { Text("编辑字幕 (${formatClock(segment.startMs)})") },
+            title = { Text(stringResource(R.string.history_edit_caption, formatClock(segment.startMs))) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(
                         value = segmentTextDraft,
                         onValueChange = { segmentTextDraft = it },
-                        label = { Text("转录内容（可修改错别字）") },
+                        label = { Text(stringResource(R.string.history_transcript)) },
                         minLines = 3,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     if (speakers.isNotEmpty()) {
                         Text(
-                            text = "归属说话人：",
+                            text = stringResource(R.string.history_speaker),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -891,7 +896,7 @@ fun HistoryDetailScreen(
                                 FilterChip(
                                     selected = segmentSpeakerDraft == sp.id,
                                     onClick = { segmentSpeakerDraft = sp.id },
-                                    label = { Text(sp.label) },
+                                    label = { Text(speakerName(sp.label)) },
                                 )
                             }
                         }
@@ -914,18 +919,18 @@ fun HistoryDetailScreen(
                                     app.transcriptionRepository.assignSpeaker(segment.id, newSpeakerId)
                                 }
                             }.onSuccess {
-                                message = "已更新字幕"
+                                message = localText(R.string.history_caption_updated)
                             }.onFailure {
-                                message = "更新失败：${it.message ?: "未知错误"}"
+                                message = localText(R.string.history_update_failed, it.message ?: localText(R.string.unknown_error))
                             }
                         }
                     },
                 ) {
-                    Text("保存")
+                    Text(stringResource(R.string.history_save))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { editingSegment = null }) { Text("取消") }
+                TextButton(onClick = { editingSegment = null }) { Text(localText(R.string.service_cancel)) }
             },
         )
     }
@@ -934,11 +939,11 @@ fun HistoryDetailScreen(
         val provider = OnlineProvider.fromKey(settings.onlineProvider)
         AlertDialog(
             onDismissRequest = { showOnlineConfirm = false },
-            title = { Text("使用在线翻译？") },
+            title = { Text(stringResource(R.string.history_use_online_translation)) },
             text = {
                 Text(
-                    "将把本次记录的 ${segments.size} 条字幕发送到「${provider.displayName}」，" +
-                        "由该服务返回译文。继续吗？",
+                    localText(R.string.history_this_will_send_captions_from_this_recording, segments.size, provider.displayName) +
+                        localText(R.string.history_for_translation_continue),
                 )
             },
             confirmButton = {
@@ -948,7 +953,7 @@ fun HistoryDetailScreen(
                         translateMissingSegments()
                     },
                 ) {
-                    Text("继续翻译")
+                    Text(stringResource(R.string.history_continue))
                 }
             },
             dismissButton = {
@@ -958,7 +963,7 @@ fun HistoryDetailScreen(
                         showTranslation = false
                     },
                 ) {
-                    Text("取消")
+                    Text(stringResource(R.string.service_cancel))
                 }
             },
         )
@@ -976,11 +981,11 @@ private fun MergeSpeakersDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("合并说话人") },
+        title = { Text(stringResource(R.string.history_merge_speakers)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "选择要合并的来源说话人：",
+                    text = stringResource(R.string.history_select_a_speaker_to_merge),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -999,12 +1004,12 @@ private fun MergeSpeakersDialog(
                                     targetId = speakers.first { it.id != sp.id }.id
                                 }
                             },
-                            label = { Text(sp.label) },
+                            label = { Text(speakerName(sp.label)) },
                         )
                     }
                 }
                 Text(
-                    text = "合并到目标说话人：",
+                    text = stringResource(R.string.history_merge_into),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1018,7 +1023,7 @@ private fun MergeSpeakersDialog(
                         FilterChip(
                             selected = targetId == sp.id,
                             onClick = { targetId = sp.id },
-                            label = { Text(sp.label) },
+                            label = { Text(speakerName(sp.label)) },
                         )
                     }
                 }
@@ -1034,11 +1039,11 @@ private fun MergeSpeakersDialog(
                     }
                 },
             ) {
-                Text("确认合并")
+                Text(stringResource(R.string.history_merge))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            TextButton(onClick = onDismiss) { Text(localText(R.string.service_cancel)) }
         },
     )
 }
@@ -1050,27 +1055,27 @@ private fun RediarizeDialog(
     onDismiss: () -> Unit,
 ) {
     val countOptions = listOf<Pair<Int?, String>>(
-        null to "自动",
-        2 to "2 人",
-        3 to "3 人",
-        4 to "4 人",
-        5 to "5 人",
+        null to localText(R.string.history_auto),
+        2 to localText(R.string.history_2),
+        3 to localText(R.string.history_3),
+        4 to localText(R.string.history_4),
+        5 to localText(R.string.history_5),
     )
     var selectedCount by remember { mutableStateOf<Int?>(null) }
     var threshold by remember { mutableFloatStateOf(initialThreshold) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("整段重新识别说话人") },
+        title = { Text(stringResource(R.string.history_identify_speakers_again)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "将对整段原始录音做全局去噪归一化与声纹均值去偏，再进行全局层次聚类，有效消除不同片段背景噪声导致的同一人被拆分的现象。",
+                    text = stringResource(R.string.history_the_app_reduces_background_noise_and_compares),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = "预期说话人数：",
+                    text = stringResource(R.string.history_expected_speakers),
                     style = MaterialTheme.typography.labelLarge,
                 )
                 Row(
@@ -1093,7 +1098,7 @@ private fun RediarizeDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "自动聚类合并阈值（越低越容易合并）",
+                            text = stringResource(R.string.history_merge_threshold_lower_values_merge_more_voices),
                             style = MaterialTheme.typography.bodySmall,
                         )
                         Text(
@@ -1112,11 +1117,11 @@ private fun RediarizeDialog(
         },
         confirmButton = {
             Button(onClick = { onConfirm(selectedCount, threshold) }) {
-                Text("开始重识")
+                Text(stringResource(R.string.history_analyze))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            TextButton(onClick = onDismiss) { Text(localText(R.string.service_cancel)) }
         },
     )
 }
@@ -1154,7 +1159,7 @@ private fun AudioPlayerBar(
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (isPlaying) "暂停录音" else "播放录音",
+                        contentDescription = if (isPlaying) localText(R.string.history_pause_audio) else localText(R.string.history_play_audio),
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
@@ -1250,7 +1255,7 @@ private fun SegmentRow(
                 if (canSeek) {
                     Icon(
                         imageVector = Icons.Filled.PlayArrow,
-                        contentDescription = "从此处播放",
+                        contentDescription = localText(R.string.history_play_from_here),
                         tint = if (isActive) {
                             MaterialTheme.colorScheme.primary
                         } else {
@@ -1298,7 +1303,7 @@ private fun SegmentRow(
                     )
                     if (translationEnabled && translationReady && translationPending) {
                         Text(
-                            text = "翻译中…",
+                            text = stringResource(R.string.service_translating),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1311,7 +1316,7 @@ private fun SegmentRow(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Edit,
-                    contentDescription = "编辑字幕",
+                    contentDescription = localText(R.string.history_edit_caption_284),
                     tint = if (isActive) {
                         MaterialTheme.colorScheme.onPrimaryContainer
                     } else {

@@ -1,5 +1,8 @@
 package com.localcaption.app.ui.history
 
+import com.localcaption.app.R
+import com.localcaption.app.localText
+
 import android.content.Intent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
@@ -54,11 +57,11 @@ internal fun HistoryShareButton(
                         app.settingsRepository.settings.first(),
                     )
                 }
-                context.startActivity(Intent.createChooser(intent, "分享${format.label}"))
+                context.startActivity(Intent.createChooser(intent, localText(R.string.history_share, format.label)))
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                onError("分享失败：${failure.message ?: "未知错误"}")
+                onError(localText(R.string.history_could_not_share, failure.message ?: localText(R.string.unknown_error)))
             } finally {
                 busy = false
                 onBusy(false)
@@ -68,7 +71,7 @@ internal fun HistoryShareButton(
 
     Box {
         IconButton(enabled = sessions.isNotEmpty() && !busy, onClick = { expanded = true }) {
-            Icon(Icons.Filled.Share, contentDescription = "分享")
+            Icon(Icons.Filled.Share, contentDescription = localText(R.string.history_share_307))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             ShareFormat.entries.forEach { format ->

@@ -1,5 +1,8 @@
 package com.localcaption.app.ui.common
 
+import com.localcaption.app.R
+import com.localcaption.app.localText
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -39,9 +42,9 @@ val AudioSourceType.isPlayback: Boolean
 
 /** Short Chinese label of an audio source. */
 fun audioSourceLabel(type: AudioSourceType): String = when (type) {
-    AudioSourceType.PLAYBACK_CAPTURE -> "手机内录"
-    AudioSourceType.MICROPHONE -> "麦克风收音"
-    AudioSourceType.LOCAL_FILE -> "本地导入"
+    AudioSourceType.PLAYBACK_CAPTURE -> localText(R.string.engine_device_audio)
+    AudioSourceType.MICROPHONE -> localText(R.string.engine_microphone)
+    AudioSourceType.LOCAL_FILE -> localText(R.string.service_import)
 }
 
 /** Formats [millis] as `yyyy-MM-dd HH:mm`. */
@@ -72,7 +75,7 @@ fun formatDuration(durationMs: Long?): String =
 
 /** Formats a byte count such as `880 MB`. */
 fun formatBytes(bytes: Long): String {
-    if (bytes <= 0L) return "未知大小"
+    if (bytes <= 0L) return localText(R.string.engine_unknown_size)
     val kb = bytes / 1024.0
     val mb = kb / 1024.0
     val gb = mb / 1024.0
@@ -96,7 +99,7 @@ fun SpeakerBadge(
         contentColor = SpeakerPalette.onColorFor(label),
     ) {
         Text(
-            text = label,
+            text = com.localcaption.app.speakerName(label),
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
             style = MaterialTheme.typography.labelSmall,
             maxLines = 1,

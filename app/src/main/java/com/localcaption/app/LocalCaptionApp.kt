@@ -33,11 +33,17 @@ class LocalCaptionApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        AppLanguage.refresh(this)
         database = AppDatabase.getInstance(this)
         settingsRepository = SettingsRepository(this)
         transcriptionRepository = TranscriptionRepository(database)
         modelManager = ModelManager(this)
         translationManager = TranslationManager(this, settingsRepository)
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        AppLanguage.refresh(this)
     }
 
     companion object {

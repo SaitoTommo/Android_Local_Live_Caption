@@ -1,5 +1,8 @@
 package com.localcaption.app.asr.smartturn
 
+import com.localcaption.app.R
+import com.localcaption.app.localText
+
 import com.localcaption.app.asr.SpeechSegment
 import kotlin.math.max
 import kotlin.math.min
@@ -233,7 +236,7 @@ class SemanticEndpointGate(
                 activeProvider = null,
                 lastError = runtimeFailureReason
                     ?: evaluator?.lastError
-                    ?: "Smart Turn 运行时不可用",
+                    ?: localText(R.string.audio_smart_turn_runtime_unavailable),
             )
         } else {
             initialTelemetry
@@ -366,7 +369,7 @@ class SemanticEndpointGate(
         if (decision == null) {
             active = false
             runtimeFailed = true
-            runtimeFailureReason = evaluator?.lastError ?: "Smart Turn 推理失败"
+            runtimeFailureReason = evaluator?.lastError ?: localText(R.string.audio_smart_turn_inference_failed)
             telemetryState = telemetryState.copy(
                 status = SmartTurnStatus.FALLBACK,
                 failureCount = telemetryState.failureCount + 1,
@@ -408,7 +411,7 @@ class SemanticEndpointGate(
         pending = null
         active = false
         runtimeFailed = true
-        runtimeFailureReason = telemetryState.lastError ?: "Smart Turn 不可用，已回退静音断句"
+        runtimeFailureReason = telemetryState.lastError ?: localText(R.string.audio_smart_turn_unavailable_using_pauses_to_split)
         telemetryState = telemetryState.copy(
             status = SmartTurnStatus.FALLBACK,
             lastError = runtimeFailureReason,

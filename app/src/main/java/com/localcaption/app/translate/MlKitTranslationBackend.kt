@@ -1,5 +1,8 @@
 package com.localcaption.app.translate
 
+import com.localcaption.app.R
+import com.localcaption.app.localText
+
 import android.content.Context
 import android.util.Log
 import com.google.android.gms.common.ConnectionResult
@@ -55,7 +58,7 @@ class MlKitTranslationBackend(
         if (googlePlayAvailable) {
             BackendStatus.NotConfigured
         } else {
-            BackendStatus.Unsupported("此设备没有 Google Play 服务，ML Kit 不可用")
+            BackendStatus.Unsupported(localText(R.string.engine_ml_kit_requires_google_play_services_on))
         },
     )
     override val status: StateFlow<BackendStatus> = _status.asStateFlow()
@@ -90,7 +93,7 @@ class MlKitTranslationBackend(
 
     override suspend fun translate(request: TranslationRequest): Result<TranslationResult> {
         if (!googlePlayAvailable) {
-            return Result.failure(IllegalStateException("此设备没有 Google Play 服务，ML Kit 不可用"))
+            return Result.failure(IllegalStateException(localText(R.string.engine_ml_kit_requires_google_play_services_on)))
         }
         val source = request.sourceLanguage ?: TranslationLanguage.ENGLISH
         val target = request.targetLanguage
@@ -111,7 +114,7 @@ class MlKitTranslationBackend(
         if (sourceCode !in packs || targetCode !in packs) {
             return Result.failure(
                 IllegalStateException(
-                    "未下载 ${source.displayName} → ${target.displayName} 语言包",
+                    localText(R.string.engine_download_language_packs_for, source.displayName, target.displayName),
                 ),
             )
         }
@@ -159,7 +162,7 @@ class MlKitTranslationBackend(
             _error.value = null
         }.onFailure { throwable ->
             Log.w(TAG, "Unable to list ML Kit translation packs", throwable)
-            _error.value = throwable.message ?: "无法读取 ML Kit 语言包状态"
+            _error.value = throwable.message ?: localText(R.string.engine_cannot_check_ml_kit_language_packs)
         }
     }
 
@@ -174,14 +177,14 @@ class MlKitTranslationBackend(
     /** Downloads one language pack. The pair UI calls this for both directions. */
     suspend fun downloadPack(language: TranslationLanguage): Result<Unit> {
         val manager = modelManager ?: return Result.failure(
-            IllegalStateException("此设备没有 Google Play 服务，ML Kit 不可用"),
+            IllegalStateException(localText(R.string.engine_ml_kit_requires_google_play_services_on)),
         )
         val code = language.mlKitCode()
         if (TranslateLanguage.fromLanguageTag(code) == null) {
-            return Result.failure(IllegalArgumentException("ML Kit 不支持 ${language.displayName}"))
+            return Result.failure(IllegalArgumentException(localText(R.string.engine_ml_kit_does_not_support, language.displayName)))
         }
         _downloadingPacks.update { it + code }
-        _status.value = BackendStatus.Downloading(0f, "正在下载 ${language.displayName} 语言包")
+        _status.value = BackendStatus.Downloading(0f, localText(R.string.engine_downloading_pack, language.displayName))
         return runCatching {
             manager.download(
                 TranslateRemoteModel.Builder(code).build(),
@@ -191,8 +194,8 @@ class MlKitTranslationBackend(
             _status.value = BackendStatus.Ready
         }.onFailure { throwable ->
             Log.w(TAG, "ML Kit pack download failed", throwable)
-            _error.value = throwable.message ?: "下载 ${language.displayName} 语言包失败"
-            _status.value = BackendStatus.Error(_error.value ?: "下载失败")
+            _error.value = throwable.message ?: localText(R.string.engine_could_not_download_pack, language.displayName)
+            _status.value = BackendStatus.Error(_error.value ?: localText(R.string.engine_download_failed))
         }.also {
             _downloadingPacks.update { packs -> packs - code }
         }
@@ -200,7 +203,7 @@ class MlKitTranslationBackend(
 
     suspend fun deletePack(language: TranslationLanguage): Result<Unit> {
         val manager = modelManager ?: return Result.failure(
-            IllegalStateException("此设备没有 Google Play 服务，ML Kit 不可用"),
+            IllegalStateException(localText(R.string.engine_ml_kit_requires_google_play_services_on)),
         )
         val code = language.mlKitCode()
         return runCatching {
@@ -213,7 +216,7 @@ class MlKitTranslationBackend(
             refreshDownloaded()
         }.onFailure { throwable ->
             Log.w(TAG, "Unable to delete ML Kit pack", throwable)
-            _error.value = throwable.message ?: "删除语言包失败"
+            _error.value = throwable.message ?: localText(R.string.engine_could_not_remove_language_pack)
         }
     }
 

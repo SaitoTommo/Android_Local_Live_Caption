@@ -1,5 +1,8 @@
 package com.localcaption.app.data.repository
 
+import com.localcaption.app.R
+import com.localcaption.app.localText
+
 import androidx.room.withTransaction
 import com.localcaption.app.asr.ReprocessedCue
 import com.localcaption.app.data.db.AppDatabase
@@ -79,11 +82,11 @@ class TranscriptionRepository(private val database: AppDatabase) {
             try {
                 database.withTransaction {
                     sessionIds.distinct().map { id ->
-                        val source = requireNotNull(sessionDao.getById(id)) { "录音记录已不存在" }
-                        require(source.endedAt != null) { "请先结束录音「${source.title}」" }
+                        val source = requireNotNull(sessionDao.getById(id)) { localText(R.string.file_recording_no_longer_exists) }
+                        require(source.endedAt != null) { localText(R.string.file_stop_recording_first, source.title) }
                         val audio = source.audioFilePath?.takeIf { it.isNotBlank() }?.let { path ->
                             val original = File(path)
-                            check(original.isFile) { "找不到「${source.title}」的录音文件" }
+                            check(original.isFile) { localText(R.string.file_recording_file_missing_for, source.title) }
                             File.createTempFile("recording-copy-", ".wav", original.absoluteFile.parentFile)
                                 .also { copy ->
                                     copiedFiles += copy
@@ -91,7 +94,7 @@ class TranscriptionRepository(private val database: AppDatabase) {
                                 }
                         }
                         val copyId = sessionDao.insert(
-                            source.copy(id = 0, title = "${source.title}（副本）", audioFilePath = audio?.absolutePath),
+                            source.copy(id = 0, title = localText(R.string.file_copy, source.title), audioFilePath = audio?.absolutePath),
                         )
                         val speakerIds = speakerDao.getBySession(id).associate { speaker ->
                             speaker.id to speakerDao.insert(speaker.copy(id = 0, sessionId = copyId))
@@ -164,10 +167,10 @@ class TranscriptionRepository(private val database: AppDatabase) {
         cues: List<ReprocessedCue>,
         replaceSpeakers: Boolean,
     ) = database.withTransaction {
-        require(cues.isNotEmpty()) { "没有可保存的字幕" }
-        check(sessionDao.getById(sessionId) != null) { "录音记录已不存在" }
+        require(cues.isNotEmpty()) { localText(R.string.file_no_captions_to_save) }
+        check(sessionDao.getById(sessionId) != null) { localText(R.string.file_recording_no_longer_exists) }
         check(segmentDao.getBySession(sessionId) == original && speakerDao.getBySession(sessionId) == originalSpeakers) {
-            "字幕或说话人已更改，请重新处理"
+            localText(R.string.file_captions_or_speakers_changed_process_the_recording)
         }
         segmentDao.deleteBySession(sessionId)
         if (replaceSpeakers) speakerDao.deleteBySession(sessionId)

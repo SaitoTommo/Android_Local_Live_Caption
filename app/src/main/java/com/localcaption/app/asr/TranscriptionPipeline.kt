@@ -1,5 +1,8 @@
 package com.localcaption.app.asr
 
+import com.localcaption.app.R
+import com.localcaption.app.localText
+
 import android.util.Log
 import com.localcaption.app.audio.AudioCaptureSource
 import com.localcaption.app.audio.SessionWavRecorder
@@ -276,7 +279,7 @@ class TranscriptionPipeline(
                 runCatching { recorder?.close() }
                 wavRecorder = null
                 _audioLevel.value = 0f
-                _lastError.value = "无法启动音频采集，请检查权限或录屏授权"
+                _lastError.value = localText(R.string.audio_could_not_capture_audio_check_microphone_or)
                 _state.value = TranscriptionState.ERROR
                 return false
             }
@@ -588,10 +591,10 @@ class TranscriptionPipeline(
                 maxSegmentDurationMs = maxSpeech,
                 completionTimeoutMs = timing.timeoutMs,
                 statusDetail = when (semanticStatus) {
-                    SmartTurnStatus.MODEL_MISSING -> "未安装 Smart Turn v3.2 模型"
-                    SmartTurnStatus.RUNTIME_MISSING -> "ONNX Runtime 不可用"
-                    SmartTurnStatus.SILERO_MISSING -> "缺少 Silero VAD，无法启用语义断句"
-                    SmartTurnStatus.FALLBACK -> "Smart Turn 初始化失败"
+                    SmartTurnStatus.MODEL_MISSING -> localText(R.string.audio_smart_turn_v3_2_is_not_installed)
+                    SmartTurnStatus.RUNTIME_MISSING -> localText(R.string.audio_onnx_runtime_unavailable)
+                    SmartTurnStatus.SILERO_MISSING -> localText(R.string.audio_install_silero_vad_to_use_smart_segmentation)
+                    SmartTurnStatus.FALLBACK -> localText(R.string.audio_could_not_start_smart_turn)
                     else -> null
                 },
             )

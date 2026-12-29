@@ -1,5 +1,7 @@
 package com.localcaption.app.service
 
+import com.localcaption.app.localText
+
 import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
@@ -267,7 +269,7 @@ class CaptionForegroundService : Service() {
         if (source == AudioSourceType.PLAYBACK_CAPTURE &&
             (resultCode != Activity.RESULT_OK || projectionData == null)
         ) {
-            failStart(getString(R.string.error_missing_projection_permission))
+            failStart(localText(R.string.error_missing_projection_permission))
             return
         }
         beginSession(source, resultCode, projectionData)
@@ -289,7 +291,7 @@ class CaptionForegroundService : Service() {
             CaptionServiceState(
                 isInitializing = true,
                 audioSource = source,
-                statusMessage = "正在加载模型，请稍候…",
+                statusMessage = localText(R.string.service_loading_model_please_wait),
             )
         }
 
@@ -308,7 +310,7 @@ class CaptionForegroundService : Service() {
                     createdProjection = obtainProjection(resultCode, projectionData)
                     if (createdProjection == null) {
                         throw IllegalStateException(
-                            getString(R.string.error_missing_projection_permission),
+                            localText(R.string.error_missing_projection_permission),
                         )
                     }
                     mediaProjection = createdProjection
@@ -376,12 +378,12 @@ class CaptionForegroundService : Service() {
                     Settings.canDrawOverlays(this@CaptionForegroundService)
                 ) {
                     showOverlay()
-                    overlay?.updateTitle("加载模型中…")
+                    overlay?.updateTitle(localText(R.string.service_loading_model))
                 }
 
                 // Pre-load the offline ASR model into memory before starting capture so
                 // the user gets a clear "loading" signal and the first sentence does not stall.
-                publishState { copy(isInitializing = true, statusMessage = "正在加载模型，请稍候…") }
+                publishState { copy(isInitializing = true, statusMessage = localText(R.string.service_loading_model_please_wait)) }
                 withContext(Dispatchers.Default) { created.warmUp() }
                 if (stopRequested) return@launch
 
@@ -393,7 +395,7 @@ class CaptionForegroundService : Service() {
                             isRunning = false,
                             isInitializing = false,
                             statusMessage = created.lastError.value
-                                ?: "无法启动音频采集，请检查权限",
+                                ?: localText(R.string.service_cannot_capture_audio_check_permissions),
                             lastError = created.lastError.value,
                         )
                     }
@@ -401,7 +403,7 @@ class CaptionForegroundService : Service() {
                 }
 
                 success = true
-                overlay?.updateTitle("实时字幕")
+                overlay?.updateTitle(localText(R.string.service_live_captions))
                 publishState {
                     copy(
                         isRunning = true,
@@ -421,7 +423,7 @@ class CaptionForegroundService : Service() {
                         isRunning = false,
                         isInitializing = false,
                         lastError = message,
-                        statusMessage = "启动失败：$message",
+                        statusMessage = localText(R.string.service_could_not_start, message),
                     )
                 }
             } finally {
@@ -480,7 +482,7 @@ class CaptionForegroundService : Service() {
 
         stopRequested = true
         if (starting) {
-            publishState { copy(isStopping = true, audioLevel = 0f, statusMessage = "正在取消启动…") }
+            publishState { copy(isStopping = true, audioLevel = 0f, statusMessage = localText(R.string.service_canceling_startup)) }
             return
         }
 
@@ -493,14 +495,14 @@ class CaptionForegroundService : Service() {
         val currentProjection = mediaProjection
 
         // Keep overlay & pipeline observers alive while buffered speech finishes transcribing!
-        overlay?.updateTitle("正在识别剩余语音…")
+        overlay?.updateTitle(localText(R.string.service_finishing_transcription))
         overlay?.updateAudioLevel(0f)
         publishState {
             copy(
                 isStopping = true,
                 isInitializing = false,
                 audioLevel = 0f,
-                statusMessage = "正在识别剩余语音，请稍候…",
+                statusMessage = localText(R.string.service_transcribing_remaining_audio_please_wait),
             )
         }
 
@@ -537,7 +539,7 @@ class CaptionForegroundService : Service() {
             val prompt = if (promptSaveDialog && currentSessionId != 0L) {
                 CompletedSessionPrompt(
                     sessionId = currentSessionId,
-                    defaultTitle = currentSessionTitle.ifBlank { "实时字幕记录" },
+                    defaultTitle = currentSessionTitle.ifBlank { localText(R.string.service_live_caption_session) },
                     segmentCount = segmentCount,
                     durationMs = durationMs,
                 )
@@ -639,7 +641,7 @@ class CaptionForegroundService : Service() {
             pipeline.state.collect { state ->
                 when (state) {
                     TranscriptionState.STARTING ->
-                        publishState { copy(isRunning = false, statusMessage = "正在启动采集…") }
+                        publishState { copy(isRunning = false, statusMessage = localText(R.string.service_starting_audio_capture)) }
 
                     TranscriptionState.RUNNING ->
                         publishState {
@@ -655,7 +657,7 @@ class CaptionForegroundService : Service() {
                             copy(
                                 isStopping = true,
                                 audioLevel = 0f,
-                                statusMessage = "正在识别剩余语音，请稍候…",
+                                statusMessage = localText(R.string.service_transcribing_remaining_audio_please_wait),
                             )
                         }
 
@@ -801,14 +803,14 @@ class CaptionForegroundService : Service() {
             )
         }.onFailure { throwable ->
             enqueuedCaptionIds.remove(caption.segmentId)
-            translationError = throwable.message ?: "翻译失败"
+            translationError = throwable.message ?: localText(R.string.service_translation_failed)
             publishState { copy(translationError = translationError) }
             overlay?.updateTranslationUi(
                 enabled = settings.translationEnabled,
                 targetLabel = target.displayName,
                 sourceLabel = null,
                 ready = translationReady,
-                statusText = "翻译失败：${translationError}",
+                statusText = localText(R.string.service_translation_failed_139, translationError),
             )
         }
     }
@@ -825,10 +827,10 @@ class CaptionForegroundService : Service() {
                     ?.sourceLanguage,
             )
         val status = when {
-            translationError != null -> "翻译失败：$translationError"
-            !ready && settings.translationEnabled -> "翻译模型未就绪 · 去配置"
+            translationError != null -> localText(R.string.service_translation_failed_139, translationError)
+            !ready && settings.translationEnabled -> localText(R.string.service_set_up_translation)
             source != null -> "${source.displayName} → ${target.displayName}"
-            else -> "自动检测 → ${target.displayName}"
+            else -> localText(R.string.service_auto, target.displayName)
         }
         overlay?.updateTranslationUi(
             enabled = settings.translationEnabled,
@@ -864,7 +866,7 @@ class CaptionForegroundService : Service() {
             }
             if (!changed) {
                 publishState {
-                    copy(lastError = "无法切换采集状态", statusMessage = "无法切换采集状态")
+                    copy(lastError = localText(R.string.service_cannot_change_capture_state), statusMessage = localText(R.string.service_cannot_change_capture_state))
                 }
                 return@launch
             }
@@ -873,7 +875,7 @@ class CaptionForegroundService : Service() {
             publishState {
                 copy(
                     isPaused = nowPaused,
-                    statusMessage = if (nowPaused) "已暂停" else "正在识别",
+                    statusMessage = if (nowPaused) localText(R.string.service_paused) else localText(R.string.service_transcribing_144),
                 )
             }
             updateNotification()
@@ -926,9 +928,9 @@ class CaptionForegroundService : Service() {
             sourceLabel = source?.displayName,
             ready = translationReady,
             statusText = when {
-                !translationReady && settings.translationEnabled -> "翻译模型未就绪 · 去配置"
+                !translationReady && settings.translationEnabled -> localText(R.string.service_set_up_translation)
                 source != null -> "${source.displayName} → ${target.displayName}"
-                else -> "自动检测 → ${target.displayName}"
+                else -> localText(R.string.service_auto, target.displayName)
             },
         )
 
@@ -939,7 +941,7 @@ class CaptionForegroundService : Service() {
                 statusMessage = if (visible) {
                     statusMessage.ifBlank { runningStatus(runningSource ?: AudioSourceType.MICROPHONE) }
                 } else {
-                    "未授予悬浮窗权限，字幕不会悬浮显示"
+                    localText(R.string.service_overlay_permission_denied_captions_will_stay_in)
                 },
             )
         }
@@ -985,10 +987,10 @@ class CaptionForegroundService : Service() {
         if (manager.getNotificationChannel(CHANNEL_ID) != null) return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            getString(R.string.notification_channel_caption),
+            localText(R.string.notification_channel_caption),
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = getString(R.string.notification_channel_caption_desc)
+            description = localText(R.string.notification_channel_caption_desc)
             setShowBadge(false)
             enableVibration(false)
             setSound(null, null)
@@ -1019,7 +1021,7 @@ class CaptionForegroundService : Service() {
             publishState {
                 copy(
                     lastError = throwable.message ?: throwable.javaClass.simpleName,
-                    statusMessage = "无法启动前台服务：${throwable.message ?: "未知错误"}",
+                    statusMessage = localText(R.string.service_could_not_start_foreground_service, throwable.message ?: localText(R.string.unknown_error)),
                 )
             }
         }
@@ -1030,9 +1032,9 @@ class CaptionForegroundService : Service() {
         val snapshot = ServiceStateHolder.state.value
         val source = snapshot.audioSource ?: return
         val text = when {
-            snapshot.isPaused -> "${sourceLabel(source)} · 已暂停"
+            snapshot.isPaused -> localText(R.string.service_paused_147, sourceLabel(source))
             snapshot.recentCaptions.isNotEmpty() ->
-                "${sourceLabel(source)} · ${snapshot.recentCaptions.size} 条字幕"
+                localText(R.string.service_captions, sourceLabel(source), snapshot.recentCaptions.size)
 
             else -> runningStatus(source)
         }
@@ -1047,7 +1049,7 @@ class CaptionForegroundService : Service() {
     private fun buildNotification(statusText: String): Notification {
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle(getString(R.string.notification_title_caption))
+            .setContentTitle(localText(R.string.notification_title_caption))
             .setContentText(statusText)
             .setOngoing(true)
             .setSilent(true)
@@ -1056,7 +1058,7 @@ class CaptionForegroundService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .addAction(
                 0,
-                getString(R.string.notification_action_stop),
+                localText(R.string.notification_action_stop),
                 stopPendingIntent(),
             )
         contentPendingIntent()?.let(builder::setContentIntent)
@@ -1133,13 +1135,13 @@ class CaptionForegroundService : Service() {
     }
 
     private fun sourceLabel(source: AudioSourceType): String =
-        if (source == AudioSourceType.PLAYBACK_CAPTURE) "播放声音" else "麦克风"
+        if (source == AudioSourceType.PLAYBACK_CAPTURE) localText(R.string.service_device_audio) else localText(R.string.service_mic)
 
     private fun startingStatus(source: AudioSourceType): String =
-        "${sourceLabel(source)} · 正在启动…"
+        localText(R.string.service_starting, sourceLabel(source))
 
     private fun runningStatus(source: AudioSourceType): String =
-        "${sourceLabel(source)} · 正在识别"
+        localText(R.string.service_transcribing_152, sourceLabel(source))
 
     private fun publishState(transform: CaptionServiceState.() -> CaptionServiceState) {
         ServiceStateHolder.update { current -> current.transform() }

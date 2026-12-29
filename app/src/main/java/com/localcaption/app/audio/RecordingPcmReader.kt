@@ -1,5 +1,8 @@
 package com.localcaption.app.audio
 
+import com.localcaption.app.R
+import com.localcaption.app.localText
+
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
@@ -20,10 +23,10 @@ internal class RecordingPcmReader(file: File) : AutoCloseable {
                 pcm.getInt(16) == 16 && pcm.getShort(20).toInt() == 1 &&
                 pcm.getShort(22).toInt() == 1 && pcm.getInt(24) == AudioCaptureSource.SAMPLE_RATE &&
                 pcm.getShort(34).toInt() == 16 && String(header, 36, 4, Charsets.US_ASCII) == "data") {
-                "无法读取原始录音格式"
+                localText(R.string.audio_unsupported_original_recording_format)
             }
             val bytes = Integer.toUnsignedLong(pcm.getInt(40))
-            require(bytes in 2L..(input.length() - 44) && bytes % 2 == 0L) { "原始录音不完整" }
+            require(bytes in 2L..(input.length() - 44) && bytes % 2 == 0L) { localText(R.string.audio_incomplete_original_recording) }
             size = (bytes / 2).toInt()
         } catch (failure: Throwable) {
             input.close()

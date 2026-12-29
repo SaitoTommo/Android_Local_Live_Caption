@@ -1,5 +1,8 @@
 package com.localcaption.app.asr
 
+import com.localcaption.app.R
+import com.localcaption.app.localText
+
 import com.localcaption.app.audio.AudioCaptureSource
 import com.localcaption.app.audio.RecordingPcmReader
 import com.localcaption.app.data.db.SegmentEntity
@@ -60,7 +63,7 @@ object OfflineRecordingReprocessor {
                         for (start in 0 until pcm.size step RATE) {
                             ensureActive()
                             if (start % (RATE * 5) == 0) {
-                                onStage("正在查找语音边界 · ${start * 100L / pcm.size}%")
+                                onStage(localText(R.string.audio_finding_speech, start * 100L / pcm.size))
                             }
                             append(segmenter.process(pcm.read(start, minOf(start + RATE, pcm.size))))
                         }
@@ -70,9 +73,9 @@ object OfflineRecordingReprocessor {
             } else {
                 original
             }
-            require(source.isNotEmpty()) { "没有可处理的语音" }
+            require(source.isNotEmpty()) { localText(R.string.audio_no_speech_to_process) }
             val diarization = if (options.speakers) {
-                onStage("正在分析说话人")
+                onStage(localText(R.string.audio_identifying_speakers))
                 OfflineSessionRediarizer.rediarize(
                     audio, source, models,
                     expectedSpeakers = options.expectedSpeakers,
@@ -96,10 +99,10 @@ object OfflineRecordingReprocessor {
                 null
             }
             try {
-                if (engine != null) onStage("正在加载文字识别模型")
-                check(engine == null || engine.warmUp()) { "原录音的识别模型不可用，请在模型管理中安装" }
+                if (engine != null) onStage(localText(R.string.audio_loading_speech_model))
+                check(engine == null || engine.warmUp()) { localText(R.string.audio_install_the_original_speech_model_in_models) }
                 source.forEachIndexed { index, cue ->
-                    onStage(if (recognize) "正在识别文字 · ${index + 1}/${source.size}" else "正在生成字幕预览")
+                    onStage(if (recognize) localText(R.string.audio_transcribing, index + 1, source.size) else localText(R.string.audio_building_caption_preview))
                     val boundaries = listOf(cue.startMs) +
                         changes.filter { it > cue.startMs && it < cue.endMs }.distinct() + cue.endMs
                     boundaries.zipWithNext().forEach { (start, end) ->

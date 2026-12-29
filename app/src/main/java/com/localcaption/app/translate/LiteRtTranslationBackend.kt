@@ -1,5 +1,8 @@
 package com.localcaption.app.translate
 
+import com.localcaption.app.R
+import com.localcaption.app.localText
+
 import android.content.Context
 import android.net.Uri
 import android.util.Log
@@ -36,8 +39,10 @@ data class LiteRtModelSpec(
     val fileName: String,
     val downloadUrl: String,
     val sizeBytes: Long,
-    val description: String,
-)
+    private val descriptionRes: Int,
+) {
+    val description: String get() = localText(descriptionRes)
+}
 
 /**
  * Local LLM translation backend built on Google's LiteRT-LM runtime.
@@ -136,7 +141,7 @@ class LiteRtTranslationBackend(
 
     override suspend fun translate(request: TranslationRequest): Result<TranslationResult> {
         if (!isModelInstalled) {
-            return Result.failure(IllegalStateException("未下载本地翻译模型（约 920MB）"))
+            return Result.failure(IllegalStateException(localText(R.string.engine_local_translation_model_not_installed_about_920)))
         }
         val source = request.sourceLanguage ?: TranslationLanguage.ENGLISH
         val target = request.targetLanguage
@@ -169,7 +174,7 @@ class LiteRtTranslationBackend(
                     }
                     val cleaned = cleanOutput(raw)
                     if (cleaned.isBlank()) {
-                        error("本地模型没有返回译文")
+                        error(localText(R.string.engine_local_model_returned_no_translation))
                     }
                     TranslationResult(
                         text = cleaned,
@@ -181,17 +186,17 @@ class LiteRtTranslationBackend(
             }
         }.onFailure { throwable ->
             Log.w(TAG, "LiteRT translation failed", throwable)
-            _error.value = throwable.message ?: "本地模型翻译失败"
+            _error.value = throwable.message ?: localText(R.string.engine_local_translation_failed)
             if (throwable is OutOfMemoryError) {
                 release()
-                _status.value = BackendStatus.Error("内存不足，本地翻译模型已释放")
+                _status.value = BackendStatus.Error(localText(R.string.engine_low_memory_local_model_unloaded))
             }
         }
     }
 
     private suspend fun ensureEngine(): Engine = engineMutex.withLock {
         engine?.takeIf { it.isInitialized() }?.let { return@withLock it }
-        _status.value = BackendStatus.Loading("正在加载本地翻译模型…")
+        _status.value = BackendStatus.Loading(localText(R.string.engine_loading_local_translation_model))
         _error.value = null
         val created = Engine(
             EngineConfig(
@@ -209,7 +214,7 @@ class LiteRtTranslationBackend(
         } catch (throwable: Throwable) {
             runCatching { created.close() }
             _status.value = BackendStatus.Error(
-                throwable.message ?: "本地翻译模型加载失败",
+                throwable.message ?: localText(R.string.engine_could_not_load_local_translation_model),
             )
             throw throwable
         }
@@ -262,16 +267,16 @@ class LiteRtTranslationBackend(
             try {
                 modelDir.mkdirs()
                 temp.delete()
-                _status.value = BackendStatus.Downloading(0f, "正在下载 ${spec.displayName}")
+                _status.value = BackendStatus.Downloading(0f, localText(R.string.engine_downloading, spec.displayName))
                 val request = Request.Builder()
                     .url(spec.downloadUrl)
                     .header("User-Agent", USER_AGENT)
                     .build()
                 httpClient.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) {
-                        error("HTTP ${response.code} 下载翻译模型失败")
+                        error(localText(R.string.engine_model_download_failed_http, response.code))
                     }
-                    val body = response.body ?: error("下载响应为空")
+                    val body = response.body ?: error(localText(R.string.engine_empty_download_response))
                     val total = if (body.contentLength() > 0L) {
                         body.contentLength()
                     } else {
@@ -295,7 +300,7 @@ class LiteRtTranslationBackend(
                                         } else {
                                             0f
                                         },
-                                        text = "正在下载 ${spec.displayName} · ${formatMb(readTotal)}",
+                                        text = localText(R.string.engine_downloading_190, spec.displayName, formatMb(readTotal)),
                                     )
                                 }
                             }
@@ -303,7 +308,7 @@ class LiteRtTranslationBackend(
                     }
                 }
                 if (temp.length() <= MIN_MODEL_BYTES) {
-                    error("下载的翻译模型不完整")
+                    error(localText(R.string.engine_incomplete_translation_model_download))
                 }
                 val destination = modelFile
                 if (destination.exists()) destination.delete()
@@ -319,8 +324,8 @@ class LiteRtTranslationBackend(
                     throw throwable
                 }
                 Log.w(TAG, "LiteRT model download failed", throwable)
-                _error.value = throwable.message ?: "下载翻译模型失败"
-                _status.value = BackendStatus.Error(_error.value ?: "下载失败")
+                _error.value = throwable.message ?: localText(R.string.engine_could_not_download_translation_model)
+                _status.value = BackendStatus.Error(_error.value ?: localText(R.string.engine_download_failed))
             } finally {
                 temp.delete()
             }
@@ -341,10 +346,10 @@ class LiteRtTranslationBackend(
             temp.delete()
             appContext.contentResolver.openInputStream(uri)?.use { input ->
                 FileOutputStream(temp).use { output -> input.copyTo(output) }
-            } ?: error("无法读取所选文件")
+            } ?: error(localText(R.string.engine_cannot_read_selected_file))
             if (temp.length() <= MIN_MODEL_BYTES) {
                 temp.delete()
-                error("所选文件不是有效的 LiteRT-LM 模型")
+                error(localText(R.string.engine_select_a_valid_litert_lm_model))
             }
             val destination = modelFile
             if (destination.exists()) destination.delete()
@@ -357,8 +362,8 @@ class LiteRtTranslationBackend(
             _status.value = BackendStatus.Ready
         }.onFailure { throwable ->
             Log.w(TAG, "LiteRT model import failed", throwable)
-            _error.value = throwable.message ?: "导入翻译模型失败"
-            _status.value = BackendStatus.Error(_error.value ?: "导入失败")
+            _error.value = throwable.message ?: localText(R.string.engine_could_not_import_translation_model)
+            _status.value = BackendStatus.Error(_error.value ?: localText(R.string.engine_import_failed))
         }
     }
 
@@ -399,7 +404,7 @@ class LiteRtTranslationBackend(
             downloadUrl = "https://huggingface.co/litert-community/Qwen3.5-0.8B/" +
                 "resolve/main/Qwen3.5-0.8B_int8.litertlm",
             sizeBytes = 964_657_152L,
-            description = "0.8B · 201 种语言 · 推荐",
+            descriptionRes = R.string.engine_0_8b_201_languages_recommended,
         )
 
         val QWEN_2B_SPEC = LiteRtModelSpec(
@@ -409,7 +414,7 @@ class LiteRtTranslationBackend(
             downloadUrl = "https://huggingface.co/litert-community/Qwen3.5-2B/" +
                 "resolve/main/Qwen3.5-2B_int8.litertlm",
             sizeBytes = 2_119_843_840L,
-            description = "2B · 质量更好 · 需要更多内存",
+            descriptionRes = R.string.engine_2b_higher_quality_more_memory,
         )
 
         val CATALOG: List<LiteRtModelSpec> = listOf(DEFAULT_SPEC, QWEN_2B_SPEC)

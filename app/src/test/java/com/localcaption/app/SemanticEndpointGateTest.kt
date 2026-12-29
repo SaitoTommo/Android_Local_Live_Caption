@@ -13,7 +13,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class SemanticEndpointGateTest {
+class SemanticEndpointGateTest : LocalizedTest() {
 
     private val sampleRate = 16_000
 

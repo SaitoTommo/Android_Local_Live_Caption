@@ -1,4 +1,12 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.localcaption.app.ui.settings
+
+import androidx.compose.foundation.layout.FlowRow
+
+import com.localcaption.app.R
+import com.localcaption.app.localText
+import androidx.compose.ui.res.stringResource
 
 import android.content.Context
 import android.content.Intent
@@ -52,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -68,13 +77,13 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /** Languages offered as an ASR hint (`auto` lets the model detect it). */
-private val languageOptions = listOf(
-    "auto" to "自动",
-    "zh" to "中文",
+private val languageOptions get() = listOf(
+    "auto" to localText(R.string.history_auto),
+    "zh" to localText(R.string.lang_chinese),
     "en" to "English",
-    "ja" to "日本語",
-    "ko" to "한국어",
-    "yue" to "粤语",
+    "ja" to localText(R.string.live_japanese),
+    "ko" to localText(R.string.language_korean),
+    "yue" to localText(R.string.live_cantonese),
 )
 
 /** All user facing preferences, persisted immediately (sliders on release). */
@@ -159,10 +168,13 @@ fun SettingsScreen(
     ) {
         item(key = "title") {
             Text(
-                text = "设置",
+                text = stringResource(R.string.settings_settings),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
             )
+        }
+        item(key = "language") {
+            InterfaceLanguagePicker()
         }
         item(key = "permissions") {
             PermissionsSection(
@@ -174,9 +186,9 @@ fun SettingsScreen(
             )
         }
         item(key = "recognition") {
-            SettingsSection("语音识别") {
+            SettingsSection(localText(R.string.settings_speech_recognition)) {
                 Text(
-                    text = "识别模型",
+                    text = stringResource(R.string.live_speech_model),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -192,7 +204,7 @@ fun SettingsScreen(
                 }
 
                 Text(
-                    text = "语言提示",
+                    text = stringResource(R.string.live_speech_language),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -212,7 +224,7 @@ fun SettingsScreen(
                 }
 
                 SliderRow(
-                    title = "推理线程数",
+                    title = localText(R.string.settings_inference_threads),
                     valueText = "${current.numThreads}",
                     value = current.numThreads.toFloat(),
                     valueRange = AppSettings.MIN_NUM_THREADS.toFloat()..
@@ -223,8 +235,8 @@ fun SettingsScreen(
                     },
                     onValueChangeFinished = { commit() },
                     inputValue = "${current.numThreads}",
-                    inputUnit = "线程",
-                    inputRangeHint = "范围：${AppSettings.MIN_NUM_THREADS} – ${AppSettings.MAX_NUM_THREADS}",
+                    inputUnit = localText(R.string.settings_threads),
+                    inputRangeHint = localText(R.string.settings_range, AppSettings.MIN_NUM_THREADS, AppSettings.MAX_NUM_THREADS),
                     onDirectInput = { typed ->
                         persist(
                             current.copy(
@@ -238,42 +250,42 @@ fun SettingsScreen(
                 )
 
                 Text(
-                    text = "推理后端（硬件加速）",
+                    text = stringResource(R.string.settings_hardware_acceleration),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = current.executionProvider != AppSettings.PROVIDER_NNAPI,
                         onClick = { persist(current.copy(executionProvider = AppSettings.PROVIDER_CPU)) },
-                        label = { Text("CPU（稳定推荐）") },
+                        label = { Text(stringResource(R.string.settings_cpu_stable)) },
                     )
                     FilterChip(
                         selected = current.executionProvider == AppSettings.PROVIDER_NNAPI,
                         onClick = { persist(current.copy(executionProvider = AppSettings.PROVIDER_NNAPI)) },
-                        label = { Text("NNAPI（实验性 NPU）") },
+                        label = { Text(stringResource(R.string.settings_nnapi_beta)) },
                     )
                 }
                 Text(
-                    text = "提示：NNAPI 会尝试将部分算子委托给手机 NPU/DSP；若当前模型不支持会自动安全回退到 CPU。" +
-                        "想要更低延迟，推荐优先切换至 SenseVoice Small 或 Paraformer-zh Small，并将推理线程调至 4。",
+                    text = localText(R.string.settings_nnapi_can_offload_work_to_the_npu) +
+                        localText(R.string.settings_for_lower_latency_try_sensevoice_small_or),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
         item(key = "speaker") {
-            SettingsSection("说话人分离") {
+            SettingsSection(localText(R.string.settings_speaker_identification)) {
                 SwitchRow(
-                    title = "启用说话人分离",
-                    subtitle = "需要 3D-Speaker 嵌入模型，未安装时自动跳过",
+                    title = localText(R.string.settings_identify_speakers),
+                    subtitle = localText(R.string.settings_requires_3d_speaker_skipped_if_the_model),
                     checked = current.enableDiarization,
                     onCheckedChange = {
                         persist(current.copy(enableDiarization = it))
                     },
                 )
                 SliderRow(
-                    title = "聚类相似度阈值",
+                    title = localText(R.string.settings_voice_similarity_threshold),
                     valueText = String.format(Locale.US, "%.2f", current.diarizationThreshold),
                     value = current.diarizationThreshold,
                     valueRange = 0.1f..0.95f,
@@ -284,7 +296,7 @@ fun SettingsScreen(
                     onValueChangeFinished = { commit() },
                     inputValue = String.format(Locale.US, "%.2f", current.diarizationThreshold),
                     inputUnit = "",
-                    inputRangeHint = "范围：0.10 – 0.95",
+                    inputRangeHint = localText(R.string.settings_range_0_10_0_95),
                     isDecimal = true,
                     onDirectInput = { typed ->
                         persist(current.copy(diarizationThreshold = typed.coerceIn(0.1f, 0.95f)))
@@ -293,20 +305,20 @@ fun SettingsScreen(
             }
         }
         item(key = "endpoint") {
-            SettingsSection("智能断句") {
+            SettingsSection(localText(R.string.settings_smart_segmentation)) {
                 val semanticOn = current.semanticEndpointEnabled
                 val semanticStatusText = when {
-                    !semanticOn -> "已关闭，使用 Silero 静音断句"
-                    runtime == null -> "正在检查识别引擎"
-                    !smartTurnInstalled -> "缺少 Smart Turn v3.2 模型"
-                    !smartTurnRuntimeAvailable -> "缺少 ONNX Runtime 运行时"
-                    !sileroInstalled -> "缺少 Silero VAD，语义断句将回退"
-                    current.smartTurnNnapiEnabled -> "已启用 · 请求 NNAPI 会话（可能含 CPU 算子）"
-                    else -> "已启用 · CPU"
+                    !semanticOn -> localText(R.string.settings_off_using_pauses)
+                    runtime == null -> localText(R.string.settings_checking_speech_engine)
+                    !smartTurnInstalled -> localText(R.string.settings_smart_turn_v3_2_missing)
+                    !smartTurnRuntimeAvailable -> localText(R.string.settings_onnx_runtime_missing)
+                    !sileroInstalled -> localText(R.string.settings_silero_vad_missing_using_fallback)
+                    current.smartTurnNnapiEnabled -> localText(R.string.settings_on_nnapi_requested_may_use_cpu)
+                    else -> localText(R.string.settings_on_cpu)
                 }
                 SwitchRow(
-                    title = "语义断句（Smart Turn）",
-                    subtitle = "$semanticStatusText。模型、运行时与 Silero 均可用时生效；在停顿后确认是否真正说完。",
+                    title = localText(R.string.settings_smart_turn),
+                    subtitle = localText(R.string.settings_checks_whether_speech_is_complete_after_a, semanticStatusText),
                     checked = semanticOn,
                     onCheckedChange = { enabled ->
                         persist(current.copy(semanticEndpointEnabled = enabled))
@@ -322,19 +334,19 @@ fun SettingsScreen(
                     ) {
                         Text(
                             text = when {
-                                !smartTurnInstalled -> "去识别引擎页下载 Smart Turn 模型"
-                                !sileroInstalled -> "去识别引擎页安装 Silero VAD"
-                                else -> "查看模型与运行时状态"
+                                !smartTurnInstalled -> localText(R.string.settings_get_smart_turn_in_models)
+                                !sileroInstalled -> localText(R.string.settings_get_silero_vad_in_models)
+                                else -> localText(R.string.settings_check_models_and_runtime)
                             },
                         )
                     }
                 }
                 SwitchRow(
-                    title = "NPU 加速（NNAPI）",
+                    title = localText(R.string.settings_npu_acceleration_nnapi),
                     subtitle = if (semanticOn) {
-                        "仅加速 Smart Turn，与识别模型的 NNAPI 开关独立；默认关闭，初始化或运行失败会自动回退 CPU。"
+                        localText(R.string.settings_only_affects_smart_turn_independent_of_speech)
                     } else {
-                        "开启语义断句后可选择；仅影响 Smart Turn，失败自动回退 CPU。"
+                        localText(R.string.settings_enable_smart_turn_first_only_affects_segmentation)
                     },
                     checked = current.smartTurnNnapiEnabled,
                     enabled = semanticOn,
@@ -343,7 +355,7 @@ fun SettingsScreen(
                     },
                 )
                 Text(
-                    text = "设置与模型变更会在下一次开始字幕会话时生效，当前会话不会中途切换。",
+                    text = stringResource(R.string.settings_changes_to_these_settings_and_models_apply),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -357,7 +369,7 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "高级设置",
+                        text = stringResource(R.string.settings_advanced),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
@@ -368,7 +380,7 @@ fun SettingsScreen(
                         } else {
                             Icons.Filled.ExpandMore
                         },
-                        contentDescription = if (advancedExpanded) "收起高级设置" else "展开高级设置",
+                        contentDescription = if (advancedExpanded) localText(R.string.settings_collapse_advanced_settings) else localText(R.string.settings_expand_advanced_settings),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
@@ -376,7 +388,7 @@ fun SettingsScreen(
                 if (advancedExpanded) {
                     val timing = current.endpointTiming
                     Text(
-                        text = "手机内录、麦克风和本地导入共用以下参数。开启语义断句后，下次识别生效。",
+                        text = stringResource(R.string.settings_device_audio_microphone_and_imports_share_these),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -385,29 +397,29 @@ fun SettingsScreen(
                         if (save) persist(updated) else preview(updated)
                     }
                     TimingSlider(
-                        title = "候选断句停顿", value = timing.candidateMs,
+                        title = localText(R.string.settings_minimum_pause), value = timing.candidateMs,
                         range = EndpointTiming.CANDIDATE_RANGE,
-                        hint = "停顿达到这个时长时，判断一句话是否说完。数值越小，越容易检测到短停顿。",
+                        hint = localText(R.string.settings_check_for_a_complete_sentence_after_this),
                         onCommit = { commit() },
                     ) { ms, save -> changeTiming(timing.copy(candidateMs = ms), save) }
                     TimingSlider(
-                        title = "强制断句静音时间", value = timing.timeoutMs,
+                        title = localText(R.string.settings_silence_timeout), value = timing.timeoutMs,
                         range = maxOf(timing.candidateMs, EndpointTiming.MIN_TIMEOUT)..EndpointTiming.MAX_TIMEOUT,
-                        hint = "静音达到这个时长时，即使模型判断还没说完也会断句。不能短于候选停顿。",
+                        hint = localText(R.string.settings_end_a_caption_after_this_much_silence),
                         onCommit = { commit() },
                     ) { ms, save -> changeTiming(timing.copy(timeoutMs = ms), save) }
                     TimingSlider(
-                        title = "单段最长时间", value = timing.maxCueMs / 1000,
+                        title = localText(R.string.settings_max_caption_length), value = timing.maxCueMs / 1000,
                         range = EndpointTiming.CUE_RANGE.first / 1000..EndpointTiming.CUE_RANGE.last / 1000,
-                        unit = "秒", hint = "连续说话时每段字幕的时长上限。过短可能切开完整句子。",
+                        unit = localText(R.string.settings_s), hint = localText(R.string.settings_limit_caption_duration_during_continuous_speech_short),
                         onCommit = { commit() },
                     ) { seconds, save -> changeTiming(timing.copy(maxCueMs = seconds * 1000), save) }
                     TextButton(
                         onClick = { changeTiming(EndpointTiming(), true) },
                         enabled = timing != EndpointTiming(),
-                    ) { Text("恢复这三项的默认值") }
+                    ) { Text(localText(R.string.settings_reset_timing_defaults)) }
                     SliderRow(
-                        title = "人声检测阈值（抗 BGM）",
+                        title = localText(R.string.settings_voice_detection_threshold),
                         valueText = String.format(Locale.US, "%.2f", current.vadThreshold),
                         value = current.vadThreshold,
                         valueRange = 0.20f..0.90f,
@@ -417,14 +429,14 @@ fun SettingsScreen(
                         onValueChangeFinished = { commit() },
                         inputValue = String.format(Locale.US, "%.2f", current.vadThreshold),
                         inputUnit = "",
-                        inputRangeHint = "范围：0.20 – 0.90（视频有 BGM 不出字时建议调至 0.60–0.75）",
+                        inputRangeHint = localText(R.string.settings_range_0_20_0_90_try_0),
                         isDecimal = true,
                         onDirectInput = { typed ->
                             persist(current.copy(vadThreshold = typed.coerceIn(0.20f, 0.90f)))
                         },
                     )
                     Text(
-                        text = "视频有持续 BGM 导致长时间不出字时，可适当调高此阈值（如 0.60–0.75）过滤音乐。",
+                        text = stringResource(R.string.settings_if_background_music_delays_captions_try_raising),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -432,9 +444,9 @@ fun SettingsScreen(
             }
         }
         item(key = "overlay") {
-            SettingsSection("悬浮字幕") {
+            SettingsSection(localText(R.string.live_floating_captions)) {
                 SliderRow(
-                    title = "字号",
+                    title = localText(R.string.settings_font_size),
                     valueText = String.format(Locale.US, "%.0f sp", current.fontSizeSp),
                     value = current.fontSizeSp,
                     valueRange = 12f..40f,
@@ -442,13 +454,13 @@ fun SettingsScreen(
                     onValueChangeFinished = { commit() },
                     inputValue = String.format(Locale.US, "%.0f", current.fontSizeSp),
                     inputUnit = "sp",
-                    inputRangeHint = "范围：12 – 40 sp",
+                    inputRangeHint = localText(R.string.settings_range_12_40_sp),
                     onDirectInput = { typed ->
                         persist(current.copy(fontSizeSp = typed.coerceIn(12f, 40f)))
                     },
                 )
                 SliderRow(
-                    title = "背景不透明度",
+                    title = localText(R.string.settings_background_opacity),
                     valueText = "${(current.overlayBgAlpha * 100).roundToInt()}%",
                     value = current.overlayBgAlpha,
                     valueRange = AppSettings.MIN_OVERLAY_ALPHA..AppSettings.MAX_OVERLAY_ALPHA,
@@ -456,7 +468,7 @@ fun SettingsScreen(
                     onValueChangeFinished = { commit() },
                     inputValue = "${(current.overlayBgAlpha * 100).roundToInt()}",
                     inputUnit = "%",
-                    inputRangeHint = "范围：10 – 100 %",
+                    inputRangeHint = localText(R.string.settings_range_10_100),
                     onDirectInput = { typed ->
                         persist(
                             current.copy(
@@ -469,8 +481,8 @@ fun SettingsScreen(
                     },
                 )
                 SliderRow(
-                    title = "最多显示行数",
-                    valueText = "${current.overlayMaxLines} 行",
+                    title = localText(R.string.settings_maximum_lines),
+                    valueText = localText(R.string.settings_lines, current.overlayMaxLines),
                     value = current.overlayMaxLines.toFloat(),
                     valueRange = AppSettings.MIN_OVERLAY_LINES.toFloat()..
                         AppSettings.MAX_OVERLAY_LINES.toFloat(),
@@ -480,8 +492,8 @@ fun SettingsScreen(
                     },
                     onValueChangeFinished = { commit() },
                     inputValue = "${current.overlayMaxLines}",
-                    inputUnit = "行",
-                    inputRangeHint = "范围：${AppSettings.MIN_OVERLAY_LINES} – ${AppSettings.MAX_OVERLAY_LINES} 行",
+                    inputUnit = localText(R.string.settings_lines_509),
+                    inputRangeHint = localText(R.string.settings_range_lines, AppSettings.MIN_OVERLAY_LINES, AppSettings.MAX_OVERLAY_LINES),
                     onDirectInput = { typed ->
                         persist(
                             current.copy(
@@ -494,46 +506,81 @@ fun SettingsScreen(
                     },
                 )
                 SwitchRow(
-                    title = "显示时间戳",
-                    subtitle = "在悬浮窗每条字幕前显示开始时间",
+                    title = localText(R.string.settings_show_timestamps),
+                    subtitle = localText(R.string.settings_show_the_start_time_of_each_floating),
                     checked = current.showTimestamps,
                     onCheckedChange = { persist(current.copy(showTimestamps = it)) },
                 )
             }
         }
         item(key = "export") {
-            SettingsSection("导出") {
+            SettingsSection(localText(R.string.settings_export)) {
                 SwitchRow(
-                    title = "导出时包含说话人",
+                    title = localText(R.string.settings_include_speakers),
                     checked = current.exportIncludeSpeaker,
                     onCheckedChange = { persist(current.copy(exportIncludeSpeaker = it)) },
                 )
                 SwitchRow(
-                    title = "导出时包含时间戳",
-                    subtitle = "仅影响 TXT 导出，SRT 始终带时间轴",
+                    title = localText(R.string.settings_include_timestamps),
+                    subtitle = localText(R.string.settings_only_affects_txt_srt_always_includes_timing),
                     checked = current.exportIncludeTimestamps,
                     onCheckedChange = { persist(current.copy(exportIncludeTimestamps = it)) },
                 )
             }
         }
         item(key = "about") {
-            SettingsSection("关于") {
+            SettingsSection(localText(R.string.settings_about)) {
                 val versionName = remember(context) {
                     @Suppress("DEPRECATION")
                     context.packageManager.getPackageInfo(context.packageName, 0).versionName
                 }
-                versionName?.let { Text("版本 $it", style = MaterialTheme.typography.bodyMedium) }
+                versionName?.let { Text(localText(R.string.settings_version, it), style = MaterialTheme.typography.bodyMedium) }
                 OutlinedButton(
                     onClick = onOpenLicenses,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("开源软件与许可")
+                    Text(stringResource(R.string.license_open_source_licenses))
                 }
                 Text(
-                    text = "查看应用实际集成或下载的模型、推理运行时与开源库，以及各自的项目来源和许可证。" +
-                        "ML Kit 等闭源服务会单独标注。",
+                    text = localText(R.string.settings_view_models_runtimes_libraries_project_links_and) +
+                        localText(R.string.settings_proprietary_services_such_as_ml_kit_are),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun InterfaceLanguagePicker() {
+    val activity = LocalContext.current
+    val language = com.localcaption.app.AppLanguage
+    var selected by remember { mutableStateOf(language.selected(activity)) }
+    val options = listOf("" to stringResource(R.string.language_system)) +
+        language.supported(activity).map { tag ->
+            val locale = java.util.Locale.forLanguageTag(tag)
+            tag to locale.getDisplayName(locale)
+        }
+    var expanded by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.language_title), modifier = Modifier.weight(1f))
+            Text(options.first { it.first == selected }.second)
+            Icon(Icons.Filled.ExpandMore, contentDescription = null)
+        }
+        androidx.compose.material3.DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            options.forEach { (code, label) ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(label) },
+                    onClick = {
+                        expanded = false
+                        selected = code
+                        language.apply(activity, code)
+                    },
                 )
             }
         }
@@ -548,39 +595,39 @@ private fun PermissionsSection(
     onRequestBattery: () -> Unit,
     onOpenAppDetails: () -> Unit,
 ) {
-    SettingsSection("权限与后台保活") {
+    SettingsSection(localText(R.string.settings_permissions_and_background_use)) {
         Text(
-            text = "悬浮字幕需要显示在其他应用上层；长时间听写还需要系统允许应用在后台运行。",
+            text = stringResource(R.string.settings_floating_captions_need_permission_to_appear_over),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
         PermissionStatus(
-            title = "悬浮窗权限",
+            title = localText(R.string.settings_display_over_other_apps),
             granted = overlayGranted,
-            grantedHint = "已授权，字幕可以悬浮在其他应用上方。",
-            deniedHint = "未授权时字幕只在应用内显示，无法悬浮到其他应用上方。",
+            grantedHint = localText(R.string.settings_captions_can_appear_over_other_apps),
+            deniedHint = localText(R.string.settings_without_permission_captions_appear_only_inside_this),
         )
         OutlinedButton(onClick = onRequestOverlay, modifier = Modifier.fillMaxWidth()) {
-            Text("去授权")
+            Text(stringResource(R.string.settings_grant_permission))
         }
 
         PermissionStatus(
-            title = "后台保活保护",
+            title = localText(R.string.settings_background_access),
             granted = batteryExempt,
-            grantedHint = "已加入电池优化白名单，锁屏后不易被系统终止。",
-            deniedHint = "未加入白名单时，锁屏或切到后台后系统可能停止转录。",
+            grantedHint = localText(R.string.settings_battery_optimization_is_off_transcription_can_continue),
+            deniedHint = localText(R.string.settings_battery_optimization_may_stop_transcription_when_you),
         )
         OutlinedButton(onClick = onRequestBattery, modifier = Modifier.fillMaxWidth()) {
-            Text("开启后台保护")
+            Text(stringResource(R.string.settings_allow_background_use))
         }
         OutlinedButton(onClick = onOpenAppDetails, modifier = Modifier.fillMaxWidth()) {
-            Text("应用详情 / 自启动设置")
+            Text(stringResource(R.string.settings_app_info_and_auto_start))
         }
         Text(
-            text = "国产 ROM 提示：MIUI / HyperOS、EMUI、ColorOS、OriginOS 等还需要在" +
-                "「应用详情 → 电池 / 耗电管理」中允许后台活动，并在「自启动管理」中允许" +
-                "本应用自启动，否则锁屏后悬浮字幕可能被系统清理。",
+            text = localText(R.string.settings_on_miui_hyperos_emui_coloros_or_originos) +
+                localText(R.string.settings_allow_background_activity_in_app_info_battery) +
+                localText(R.string.settings_to_keep_floating_captions_running_when_the),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -617,7 +664,7 @@ private fun PermissionStatus(
             )
         }
         Text(
-            text = if (granted) "已开启" else "未开启",
+            text = if (granted) localText(R.string.settings_on) else localText(R.string.settings_off),
             style = MaterialTheme.typography.labelMedium,
             color = if (granted) {
                 MaterialTheme.colorScheme.primary
@@ -694,7 +741,7 @@ private fun TimingSlider(
     title: String,
     value: Int,
     range: IntRange,
-    unit: String = "毫秒",
+    unit: String = localText(R.string.settings_ms),
     hint: String,
     onCommit: () -> Unit,
     onChange: (Int, Boolean) -> Unit,
@@ -760,7 +807,7 @@ private fun SliderRow(
                         )
                         Icon(
                             imageVector = Icons.Filled.Edit,
-                            contentDescription = "手动输入",
+                            contentDescription = localText(R.string.settings_enter_a_value),
                             modifier = Modifier.size(13.dp),
                             tint = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
@@ -787,7 +834,7 @@ private fun SliderRow(
     if (showInputDialog && onDirectInput != null) {
         AlertDialog(
             onDismissRequest = { showInputDialog = false },
-            title = { Text("设置$title") },
+            title = { Text(stringResource(R.string.settings_set, title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (inputRangeHint.isNotBlank()) {
@@ -802,7 +849,7 @@ private fun SliderRow(
                         onValueChange = { draftText = it },
                         singleLine = true,
                         label = {
-                            Text(if (inputUnit.isNotBlank()) "数值（$inputUnit）" else "数值")
+                            Text(if (inputUnit.isNotBlank()) localText(R.string.settings_value, inputUnit) else localText(R.string.settings_value_541))
                         },
                         keyboardOptions = KeyboardOptions(
                             keyboardType = if (isDecimal) KeyboardType.Decimal else KeyboardType.Number,
@@ -821,11 +868,11 @@ private fun SliderRow(
                         }
                     },
                 ) {
-                    Text("确定")
+                    Text(stringResource(R.string.history_ok))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showInputDialog = false }) { Text("取消") }
+                TextButton(onClick = { showInputDialog = false }) { Text(localText(R.string.service_cancel)) }
             },
         )
     }

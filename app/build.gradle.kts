@@ -13,8 +13,8 @@ android {
         applicationId = "com.localcaption.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 14
-        versionName = "1.3.1"
+        versionCode = 16
+        versionName = "1.4.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

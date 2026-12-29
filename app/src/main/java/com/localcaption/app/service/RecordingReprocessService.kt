@@ -1,5 +1,7 @@
 package com.localcaption.app.service
 
+import com.localcaption.app.localText
+
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -47,17 +49,17 @@ internal data class ReprocessStatus(
     val request: ReprocessRequest,
     val running: Boolean = true,
     val inBackground: Boolean = false,
-    val stage: String = "正在打开录音…",
+    val stage: String = localText(R.string.service_opening_recording),
     val cueCount: Int = 0,
     val preview: List<ReprocessedCue> = emptyList(),
     val error: String? = null,
 ) {
     val ready: Boolean get() = !running && error == null
     val summary: String get() = when {
-        ready -> "重新处理完成 · 待确认"
-        error != null -> "重新处理失败 · 点击查看"
-        inBackground -> "正在后台处理 · $stage"
-        else -> "正在处理 · $stage"
+        ready -> localText(R.string.service_ready_for_review)
+        error != null -> localText(R.string.service_processing_failed_tap_for_details)
+        inBackground -> localText(R.string.service_in_background, stage)
+        else -> localText(R.string.service_processing, stage)
     }
 }
 
@@ -67,7 +69,7 @@ internal class RecordingReprocessTasks(private val context: Context) {
     val status = current.asStateFlow()
 
     fun start(request: ReprocessRequest) {
-        check(current.value == null) { "请先完成或关闭另一条录音的重新处理" }
+        check(current.value == null) { localText(R.string.service_finish_or_close_the_current_job_first) }
         current.value = ReprocessStatus(request)
         try {
             ContextCompat.startForegroundService(context, Intent(context, RecordingReprocessService::class.java))
@@ -122,7 +124,7 @@ class RecordingReprocessService : Service() {
         Log.i(TAG, "Starting reprocessing: session=${request.session.id}, options=${request.options}")
         try {
             notifications.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "录音重处理", NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(CHANNEL_ID, localText(R.string.service_recording_processing), NotificationManager.IMPORTANCE_LOW),
             )
             val serviceType = if (Build.VERSION.SDK_INT >= 35) {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
@@ -134,7 +136,7 @@ class RecordingReprocessService : Service() {
         } catch (failure: Exception) {
             Log.e(TAG, "Could not start foreground service", failure)
             app.recordingReprocessTasks.update(request) {
-                it.copy(running = false, error = failure.message ?: "无法启动录音处理")
+                it.copy(running = false, error = failure.message ?: localText(R.string.service_could_not_start_processing))
             }
             stopSelf(startId)
             return START_NOT_STICKY
@@ -174,7 +176,7 @@ class RecordingReprocessService : Service() {
                         tasks.update(request) { it.copy(cueCount = cues.size, preview = recent) }
                     }
                 }
-                check(cues.isNotEmpty()) { "没有识别到可保存的字幕" }
+                check(cues.isNotEmpty()) { localText(R.string.service_no_captions_detected_to_save) }
                 tasks.update(request) { it.copy(running = false, preview = cues.toList()) }
             } catch (cancelled: CancellationException) {
                 if (tasks.status.value?.takeIf { it.running }?.request === request) tasks.clear(request)
@@ -182,12 +184,12 @@ class RecordingReprocessService : Service() {
             } catch (failure: OutOfMemoryError) {
                 Log.e(TAG, "Out of memory during reprocessing", failure)
                 tasks.update(request) {
-                    it.copy(running = false, preview = emptyList(), error = "手机可用内存不足，请关闭占用内存的应用后重试。")
+                    it.copy(running = false, preview = emptyList(), error = localText(R.string.service_not_enough_memory_close_other_apps_and))
                 }
             } catch (failure: Exception) {
                 Log.e(TAG, "Reprocessing failed", failure)
                 tasks.update(request) {
-                    it.copy(running = false, preview = emptyList(), error = failure.message ?: "重新处理失败")
+                    it.copy(running = false, preview = emptyList(), error = failure.message ?: localText(R.string.service_processing_failed))
                 }
             } finally {
                 if (wakeLock.isHeld) wakeLock.release()
@@ -206,7 +208,7 @@ class RecordingReprocessService : Service() {
     override fun onTimeout(startId: Int, fgsType: Int) {
         active?.let { request ->
             app.recordingReprocessTasks.update(request) {
-                it.copy(running = false, preview = emptyList(), error = "系统允许的后台处理时间已用完")
+                it.copy(running = false, preview = emptyList(), error = localText(R.string.service_background_processing_time_limit_reached))
             }
         }
         work?.cancel()

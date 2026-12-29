@@ -1,5 +1,8 @@
 package com.localcaption.app.data.model
 
+import com.localcaption.app.R
+import com.localcaption.app.localText
+
 /**
  * The bundled offline ASR model used for a transcription session.
  *
@@ -8,25 +11,27 @@ package com.localcaption.app.data.model
  * @property sampleRate audio sample rate (in Hz) the model expects
  */
 enum class AsrModelType(
-    val displayName: String,
+    private val displayNameRes: Int,
     val modelDirName: String,
     val sampleRate: Int,
 ) {
     QWEN3_ASR_0_6B_INT8(
-        displayName = "Qwen3-ASR 0.6B (INT8)",
+        displayNameRes = R.string.asr_qwen,
         modelDirName = "sherpa-onnx-qwen3-asr-0.6b-int8",
         sampleRate = 16_000,
     ),
 
     SENSE_VOICE_SMALL_INT8(
-        displayName = "SenseVoice Small (INT8 · 极速多语)",
+        displayNameRes = R.string.lang_sensevoice_small_int8_fast_multilingual,
         modelDirName = "sherpa-onnx-sense-voice-small-int8",
         sampleRate = 16_000,
     ),
 
     PARAFORMER_ZH_SMALL_INT8(
-        displayName = "Paraformer-zh Small (超轻中英)",
+        displayNameRes = R.string.lang_paraformer_zh_small_lightweight_zh_en,
         modelDirName = "sherpa-onnx-paraformer-zh-small-int8",
         sampleRate = 16_000,
-    ),
+    );
+
+    val displayName: String get() = localText(displayNameRes)
 }

@@ -1,5 +1,8 @@
 package com.localcaption.app.translate
 
+import com.localcaption.app.R
+import com.localcaption.app.localText
+
 import android.text.Html
 import android.util.Log
 import com.localcaption.app.data.model.TranslationLanguage
@@ -22,29 +25,31 @@ import org.json.JSONObject
 /** Supported online translation providers. */
 enum class OnlineProvider(
     val key: String,
-    val displayName: String,
+    private val displayNameRes: Int,
     val defaultBaseUrl: String,
     val defaultModel: String,
 ) {
     OPENAI(
         "openai",
-        "OpenAI 兼容",
+        R.string.engine_openai_compatible,
         "https://api.openai.com/v1",
         "gpt-4o-mini",
     ),
     DEEPL(
         "deepl",
-        "DeepL",
+        R.string.provider_deepl,
         "https://api-free.deepl.com/v2/translate",
         "",
     ),
     GOOGLE(
         "google",
-        "Google Translate",
+        R.string.provider_google,
         "https://translation.googleapis.com/language/translate/v2",
         "",
     ),
     ;
+
+    val displayName: String get() = localText(displayNameRes)
 
     companion object {
         fun fromKey(key: String?): OnlineProvider =
@@ -127,7 +132,7 @@ class OnlineTranslationBackend(
     override suspend fun translate(request: TranslationRequest): Result<TranslationResult> {
         val snapshot = config
         if (!snapshot.isConfigured) {
-            return Result.failure(IllegalStateException("在线翻译未配置，请先在翻译页填写 API Key"))
+            return Result.failure(IllegalStateException(localText(R.string.engine_enter_an_api_key_in_translation_first)))
         }
         val source = request.sourceLanguage ?: TranslationLanguage.ENGLISH
         val target = request.targetLanguage
@@ -151,7 +156,7 @@ class OnlineTranslationBackend(
             }
         }.onFailure { throwable ->
             Log.w(TAG, "Online translation failed", throwable)
-            _error.value = throwable.message ?: "在线翻译失败"
+            _error.value = throwable.message ?: localText(R.string.engine_online_translation_failed)
         }
     }
 
@@ -197,7 +202,7 @@ class OnlineTranslationBackend(
             ?.optString("content")
             .orEmpty()
             .trim()
-        if (content.isBlank()) error("OpenAI 兼容接口没有返回译文")
+        if (content.isBlank()) error(localText(R.string.engine_the_openai_compatible_api_returned_no_translation))
         return TranslationResult(cleanOutput(content), source, target, id)
     }
 
@@ -225,7 +230,7 @@ class OnlineTranslationBackend(
             ?.optString("text")
             .orEmpty()
             .trim()
-        if (text.isBlank()) error("DeepL 没有返回译文")
+        if (text.isBlank()) error(localText(R.string.engine_deepl_returned_no_translation))
         return TranslationResult(text, source, target, id)
     }
 
@@ -254,7 +259,7 @@ class OnlineTranslationBackend(
             ?.optString("translatedText")
             .orEmpty()
         val text = Html.fromHtml(raw, Html.FROM_HTML_MODE_LEGACY).toString().trim()
-        if (text.isBlank()) error("Google Translate 没有返回译文")
+        if (text.isBlank()) error(localText(R.string.engine_google_translate_returned_no_translation))
         return TranslationResult(text, source, target, id)
     }
 

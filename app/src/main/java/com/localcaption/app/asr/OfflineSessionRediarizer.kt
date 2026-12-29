@@ -1,5 +1,8 @@
 package com.localcaption.app.asr
 
+import com.localcaption.app.R
+import com.localcaption.app.localText
+
 import android.util.Log
 import com.localcaption.app.audio.AudioCaptureSource
 import com.localcaption.app.audio.RecordingPcmReader
@@ -58,14 +61,14 @@ object OfflineSessionRediarizer {
         onProgress: suspend (String) -> Unit = {},
     ): Result<RediarizeResult> = withContext(Dispatchers.Default) {
         runCatching {
-            require(segments.isNotEmpty()) { "当前会话没有字幕段落" }
+            require(segments.isNotEmpty()) { localText(R.string.audio_this_session_has_no_captions) }
             val modelFile = modelManager.speakerEmbeddingFile()
-                ?: error("未安装 3D-Speaker 声纹模型，请先到「模型管理」下载")
+                ?: error(localText(R.string.audio_download_3d_speaker_from_models_first))
             RecordingPcmReader(audioFile).use { audio ->
                 val extractor = SherpaOnnxBridge.createSpeakerEmbeddingExtractor(
                     modelFile = modelFile,
                     numThreads = 2,
-                ) ?: error("sherpa-onnx 声纹引擎不可用")
+                ) ?: error(localText(R.string.audio_the_sherpa_onnx_speaker_engine_is_unavailable))
 
                 val windows = mutableListOf<WindowEmbedding>()
                 val windowSamples = if (detectTurns) SAMPLE_RATE * 12 / 10 else WINDOW_SAMPLES
@@ -75,7 +78,7 @@ object OfflineSessionRediarizer {
                     val percent = (sample * 100L / audio.size).toInt()
                     if (percent > lastProgress) {
                         lastProgress = percent
-                        onProgress("正在提取声纹 · $percent%")
+                        onProgress(localText(R.string.audio_extracting_voice_features, percent))
                     }
                 }
                 try {
@@ -117,13 +120,13 @@ object OfflineSessionRediarizer {
                 }
 
                 if (windows.isEmpty()) {
-                    error("有效语音时长不足，无法提取说话人声纹")
+                    error(localText(R.string.audio_not_enough_speech_to_identify_speakers))
                 }
 
                 // Pure L2 normalization (do NOT subtract session mean: on 1-speaker recordings
                 // subtracting the session mean removes the speaker's own voice vector!).
                 normalizeAll(windows)
-                onProgress("正在匹配整段录音的说话人")
+                onProgress(localText(R.string.audio_matching_speakers_across_the_recording))
 
                 val threshold = similarityThreshold.coerceIn(0.15f, 0.90f)
                 val assignments = if (windows.size > 256) {

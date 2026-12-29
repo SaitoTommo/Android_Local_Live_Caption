@@ -7,7 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class OssComponentsTest {
+class OssComponentsTest : LocalizedTest() {
 
     @Test
     fun `required directly integrated components are listed`() {

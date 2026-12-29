@@ -1,5 +1,7 @@
 package com.localcaption.app.service
 
+import com.localcaption.app.localText
+
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
@@ -26,7 +28,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 internal data class ImportState(
-    val stage: String = "正在打开录音…",
+    val stage: String = localText(R.string.service_opening_recording),
     val captions: List<LiveCaption> = emptyList(),
     val running: Boolean = true,
     val telemetry: InferenceTelemetry? = null,
@@ -52,11 +54,11 @@ class AudioImportService : Service() {
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:audio-import")
             try {
                 getSystemService(NotificationManager::class.java).createNotificationChannel(
-                    NotificationChannel(CHANNEL, "本地导入", NotificationManager.IMPORTANCE_LOW),
+                    NotificationChannel(CHANNEL, localText(R.string.service_import), NotificationManager.IMPORTANCE_LOW),
                 )
                 val notification = NotificationCompat.Builder(this@AudioImportService, CHANNEL)
                     .setSmallIcon(R.drawable.ic_tile_caption)
-                    .setContentTitle("正在解析本地录音")
+                    .setContentTitle(localText(R.string.service_transcribing_local_recording))
                     .setOngoing(true)
                     .setProgress(0, 0, true)
                     .build()
@@ -65,12 +67,12 @@ class AudioImportService : Service() {
                 } else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
                 lock.acquire()
                 withContext(Dispatchers.Default) { transcribe(uri) }
-                current.update { it?.copy(stage = "解析完成 · 已保存到历史记录", running = false) }
+                current.update { it?.copy(stage = localText(R.string.service_done_saved_to_history), running = false) }
             } catch (cancelled: CancellationException) {
                 if (current.value?.running == true) current.value = null
                 throw cancelled
             } catch (error: Exception) {
-                current.value = ImportState("导入失败 · " + (error.message ?: "请检查文件格式和可用空间"), running = false)
+                current.value = ImportState(localText(R.string.service_import_failed) + (error.message ?: localText(R.string.service_check_the_format_and_available_storage)), running = false)
             } finally {
                 if (lock.isHeld) lock.release()
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -84,12 +86,12 @@ class AudioImportService : Service() {
         val app = LocalCaptionApp.from(this)
         val repo = app.transcriptionRepository
         val settings = app.settingsRepository.settings.first().copy(audioSource = AudioSourceType.LOCAL_FILE)
-        check(app.modelManager.isInstalled(settings.asrModel)) { "请先安装识别模型" }
+        check(app.modelManager.isInstalled(settings.asrModel)) { localText(R.string.service_install_a_speech_model_first) }
         val title = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-            ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "本地录音"
-        current.value = ImportState("正在加载识别模型…")
+            ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: localText(R.string.service_local_recording)
+        current.value = ImportState(localText(R.string.service_loading_speech_model))
         TranscriptionPipeline.create(repo, settings, null, app.modelManager).use { pipeline ->
-            check(pipeline.warmUp()) { "无法加载识别模型" }
+            check(pipeline.warmUp()) { localText(R.string.service_could_not_load_speech_model) }
             val start = System.currentTimeMillis()
             val id = withContext(NonCancellable) {
                 repo.createSession(title, settings.audioSource, settings.asrModel, settings.language, start)
@@ -105,14 +107,14 @@ class AudioImportService : Service() {
                         current.update { it?.copy(telemetry = asr, smartTurn = smartTurn) }
                     }
                 }
-                current.value = ImportState("正在解析录音…", telemetry = pipeline.telemetry.value,
+                current.value = ImportState(localText(R.string.service_transcribing_recording), telemetry = pipeline.telemetry.value,
                     smartTurn = pipeline.smartTurnTelemetry.value)
                 SessionWavRecorder(file).use { recorder ->
                     val chunks = decodeRecording(this, uri) { percent ->
-                        current.update { it?.copy(stage = "正在解析录音 · $percent%") }
+                        current.update { it?.copy(stage = localText(R.string.service_transcribing, percent)) }
                     }.transform { pcm ->
                         samples += pcm.size
-                        require(samples <= (Int.MAX_VALUE - 36) / 2) { "录音过长，请分段导入" }
+                        require(samples <= (Int.MAX_VALUE - 36) / 2) { localText(R.string.service_recording_too_long_import_it_in_parts) }
                         recorder.append(pcm)
                         // Limit VAD updates to 32 ms even for large WAV packets.
                         for (offset in pcm.indices step 512) {
@@ -127,8 +129,8 @@ class AudioImportService : Service() {
                     }
                     publishRuntime()
                 }
-                check(!current.value?.captions.isNullOrEmpty()) { "未识别到语音，请检查录音或识别语言" }
-                check(file.length() == 44 + samples * 2) { "录音保存不完整，请检查可用空间" }
+                check(!current.value?.captions.isNullOrEmpty()) { localText(R.string.service_no_speech_detected_check_the_recording_and) }
+                check(file.length() == 44 + samples * 2) { localText(R.string.service_could_not_save_the_full_recording_check) }
                 repo.updateSessionAudioPath(id, file.absolutePath)
                 repo.endSession(id, start + samples * 1000 / AudioCaptureSource.SAMPLE_RATE)
             } catch (failure: Throwable) {
@@ -142,7 +144,7 @@ class AudioImportService : Service() {
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
-        current.value = ImportState("系统允许的处理时间已用完", running = false)
+        current.value = ImportState(localText(R.string.service_processing_time_limit_reached), running = false)
         work?.cancel()
         stopSelf(startId)
     }

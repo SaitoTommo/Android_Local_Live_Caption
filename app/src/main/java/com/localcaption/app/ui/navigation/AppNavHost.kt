@@ -1,5 +1,8 @@
 package com.localcaption.app.ui.navigation
 
+import com.localcaption.app.R
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
@@ -58,14 +61,14 @@ object AppRoutes {
 /** The five top level destinations shown in the bottom navigation bar. */
 private enum class TopLevelDestination(
     val route: String,
-    val label: String,
+    val labelRes: Int,
     val icon: ImageVector,
 ) {
-    LIVE(AppRoutes.LIVE, "实时字幕", Icons.Filled.Mic),
-    HISTORY(AppRoutes.HISTORY, "历史记录", Icons.Filled.History),
-    TRANSLATE(AppRoutes.TRANSLATE, "翻译引擎", Icons.Filled.Translate),
-    MODELS(AppRoutes.MODELS, "识别引擎", Icons.Filled.Storage),
-    SETTINGS(AppRoutes.SETTINGS, "设置", Icons.Filled.Settings),
+    LIVE(AppRoutes.LIVE, R.string.nav_live, Icons.Filled.Mic),
+    HISTORY(AppRoutes.HISTORY, R.string.history_history, Icons.Filled.History),
+    TRANSLATE(AppRoutes.TRANSLATE, R.string.nav_translate, Icons.Filled.Translate),
+    MODELS(AppRoutes.MODELS, R.string.model_models, Icons.Filled.Storage),
+    SETTINGS(AppRoutes.SETTINGS, R.string.settings_settings, Icons.Filled.Settings),
 }
 
 /**
@@ -143,8 +146,15 @@ fun AppNavHost(
                                     restoreState = true
                                 }
                             },
-                            icon = { Icon(destination.icon, contentDescription = destination.label) },
-                            label = { Text(destination.label) },
+                            icon = { Icon(destination.icon, contentDescription = null) },
+                            label = {
+                                Text(
+                                    stringResource(destination.labelRes),
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                                )
+                            },
                         )
                     }
                 }

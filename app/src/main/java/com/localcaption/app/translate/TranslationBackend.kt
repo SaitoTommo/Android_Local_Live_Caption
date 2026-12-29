@@ -1,18 +1,23 @@
 package com.localcaption.app.translate
 
+import com.localcaption.app.R
+import com.localcaption.app.localText
+
 import com.localcaption.app.data.model.TranslationLanguage
 import kotlinx.coroutines.flow.StateFlow
 
 /** Selectable translation engine. */
 enum class TranslationBackendId(
     val key: String,
-    val label: String,
+    private val labelRes: Int,
     val isOnline: Boolean,
 ) {
-    MLKIT("mlkit", "ML Kit", false),
-    LITERT("litert", "本地 LLM", false),
-    ONLINE("online", "在线 API", true),
+    MLKIT("mlkit", R.string.backend_mlkit, false),
+    LITERT("litert", R.string.engine_local_llm, false),
+    ONLINE("online", R.string.engine_online_api, true),
     ;
+
+    val label: String get() = localText(labelRes)
 
     companion object {
         fun fromKey(key: String?): TranslationBackendId =

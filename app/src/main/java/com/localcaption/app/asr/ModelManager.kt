@@ -1,5 +1,8 @@
 package com.localcaption.app.asr
 
+import com.localcaption.app.R
+import com.localcaption.app.localText
+
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -60,7 +63,7 @@ enum class ModelArchiveType {
  */
 data class ModelSpec(
     val id: String,
-    val displayName: String,
+    private val helperName: String? = null,
     val directoryName: String,
     val downloadUrl: String,
     val archiveType: ModelArchiveType,
@@ -75,8 +78,9 @@ data class ModelSpec(
     /** Upstream project page for attribution/help. */
     val sourceUrl: String? = null,
     /** Extra note shown under the model card. */
-    val notes: String? = null,
+    val notesRes: Int? = null,
 ) {
+    val displayName: String get() = asrModelType?.displayName ?: requireNotNull(helperName)
     val isAsrModel: Boolean
         get() = asrModelType != null
 }
@@ -326,7 +330,7 @@ class ModelManager(
             val deleted = delete(spec)
             refreshInstalled()
             publishMessage(
-                if (deleted) "已删除 ${spec.displayName}" else "删除 ${spec.displayName} 失败",
+                if (deleted) localText(R.string.audio_deleted, spec.displayName) else localText(R.string.audio_could_not_delete, spec.displayName),
             )
         }
     }
@@ -393,14 +397,14 @@ class ModelManager(
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 block(reporter)
-                publishMessage("已安装 ${spec.displayName}")
+                publishMessage(localText(R.string.audio_installed, spec.displayName))
             } catch (cancelled: CancellationException) {
-                publishMessage("已取消 ${spec.displayName}")
+                publishMessage(localText(R.string.audio_canceled, spec.displayName))
                 throw cancelled
             } catch (throwable: Throwable) {
                 Log.w(TAG, "Model task for ${spec.id} failed", throwable)
                 publishMessage(
-                    "${spec.displayName} 处理失败：${throwable.message ?: throwable.javaClass.simpleName}",
+                    localText(R.string.audio_failed, spec.displayName, throwable.message ?: throwable.javaClass.simpleName),
                 )
             } finally {
                 val self = coroutineContext[Job]
@@ -448,7 +452,7 @@ class ModelManager(
             if (spec.sha256 != null) {
                 val actual = SmartTurnOrtBackend.sha256(archiveFile)
                 check(actual.equals(spec.sha256, ignoreCase = true)) {
-                    "校验失败：${spec.displayName} SHA-256 不匹配（期望 ${spec.sha256}，实际 $actual）"
+                    localText(R.string.audio_sha_256_mismatch_for_expected_got, spec.displayName, spec.sha256, actual)
                 }
             }
             verifyStagedSmartTurn(spec, archiveFile)
@@ -505,7 +509,7 @@ class ModelManager(
         }
         if (spec.id == ID_SMART_TURN_V3_2) {
             val modelFile = smartTurnModelFile()
-                ?: error("Smart Turn 模型文件缺失")
+                ?: error(localText(R.string.audio_smart_turn_model_file_missing))
             try {
                 SmartTurnOrtBackend.verifyModelFile(modelFile).getOrThrow()
             } catch (throwable: Throwable) {
@@ -863,7 +867,6 @@ class ModelManager(
         /** Qwen3-ASR 0.6B, INT8 quantized. */
         val QWEN3_ASR_0_6B_INT8: ModelSpec = ModelSpec(
             id = ID_QWEN3_ASR_0_6B_INT8,
-            displayName = AsrModelType.QWEN3_ASR_0_6B_INT8.displayName,
             directoryName = AsrModelType.QWEN3_ASR_0_6B_INT8.modelDirName,
             downloadUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/" +
                 "sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2",
@@ -881,7 +884,6 @@ class ModelManager(
         /** SenseVoice Small, INT8 quantized. */
         val SENSE_VOICE_SMALL_INT8: ModelSpec = ModelSpec(
             id = ID_SENSE_VOICE_SMALL_INT8,
-            displayName = AsrModelType.SENSE_VOICE_SMALL_INT8.displayName,
             directoryName = AsrModelType.SENSE_VOICE_SMALL_INT8.modelDirName,
             downloadUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/" +
                 "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2",
@@ -894,7 +896,6 @@ class ModelManager(
         /** Paraformer-zh Small, ultra-fast lightweight Chinese+English INT8 model. */
         val PARAFORMER_ZH_SMALL_INT8: ModelSpec = ModelSpec(
             id = ID_PARAFORMER_ZH_SMALL_INT8,
-            displayName = AsrModelType.PARAFORMER_ZH_SMALL_INT8.displayName,
             directoryName = AsrModelType.PARAFORMER_ZH_SMALL_INT8.modelDirName,
             downloadUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/" +
                 "sherpa-onnx-paraformer-zh-small-2024-03-09.tar.bz2",
@@ -907,7 +908,7 @@ class ModelManager(
         /** Silero VAD used to split the stream into speech segments. */
         val SILERO_VAD: ModelSpec = ModelSpec(
             id = ID_SILERO_VAD,
-            displayName = "Silero VAD",
+            helperName = "Silero VAD",
             directoryName = "silero-vad",
             downloadUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/" +
                 SILERO_VAD_FILE,
@@ -920,7 +921,7 @@ class ModelManager(
         /** 3D-Speaker ERES2Net speaker embedding model. */
         val SPEAKER_EMBEDDING_3DSPEAKER: ModelSpec = ModelSpec(
             id = ID_SPEAKER_EMBEDDING_3DSPEAKER,
-            displayName = "3D-Speaker (ERES2Net)",
+            helperName = "3D-Speaker (ERES2Net)",
             directoryName = "speaker-embedding-3dspeaker",
             downloadUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/" +
                 "speaker-recongition-models/$SPEAKER_EMBEDDING_FILE",
@@ -938,7 +939,7 @@ class ModelManager(
          */
         val SMART_TURN_V3_2: ModelSpec = ModelSpec(
             id = ID_SMART_TURN_V3_2,
-            displayName = "Smart Turn v3.2",
+            helperName = "Smart Turn v3.2",
             directoryName = "smart-turn-v3.2",
             downloadUrl = "https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/" +
                 "f766f81d3cfdf7737ac64aad813d91bbfd56bf93/smart-turn-v3.2-cpu.onnx",
@@ -949,7 +950,7 @@ class ModelManager(
             sha256 = "2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f",
             license = "BSD-2-Clause",
             sourceUrl = "https://huggingface.co/pipecat-ai/smart-turn-v3",
-            notes = "语义断句需要该模型；下载后会用 ONNX Runtime 实际加载校验。",
+            notesRes = R.string.audio_required_for_smart_segmentation_onnx_runtime_checks,
         )
 
         /** Full catalog in display order. */

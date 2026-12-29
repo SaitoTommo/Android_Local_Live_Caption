@@ -1,5 +1,9 @@
 package com.localcaption.app.ui.common
 
+import com.localcaption.app.R
+import com.localcaption.app.localText
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,7 +52,7 @@ fun TranslationControlBar(
     onTargetChange: (TranslationLanguage) -> Unit,
     onOpenTranslation: () -> Unit,
     modifier: Modifier = Modifier,
-    title: String = "实时翻译",
+    title: String = localText(R.string.service_live_translation),
     actionLabel: String? = null,
     actionEnabled: Boolean = true,
     onAction: (() -> Unit)? = null,
@@ -77,6 +81,7 @@ fun TranslationControlBar(
             ) {
                 Text(
                     text = title,
+                    modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Medium,
                 )
@@ -91,7 +96,6 @@ fun TranslationControlBar(
                     },
                     enabled = true,
                 )
-                Box(modifier = Modifier.weight(1f))
                 Box {
                     AssistChip(
                         onClick = { targetMenu = true },
@@ -142,9 +146,9 @@ fun TranslationControlBar(
                 }
                 Text(
                     text = when {
-                        !ready -> statusText ?: "翻译模型未就绪"
+                        !ready -> statusText ?: localText(R.string.engine_translation_unavailable)
                         sourceLabel != null -> "${sourceLabel} → ${target.displayName}"
-                        else -> "自动检测 → ${target.displayName}"
+                        else -> localText(R.string.service_auto, target.displayName)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = if (ready) {
@@ -158,7 +162,7 @@ fun TranslationControlBar(
                 )
                 if (!ready) {
                     TextButton(onClick = onOpenTranslation) {
-                        Text("去配置")
+                        Text(stringResource(R.string.engine_set_up))
                     }
                 }
                 if (actionLabel != null && onAction != null) {

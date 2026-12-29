@@ -1,5 +1,8 @@
 package com.localcaption.app.audio
 
+import com.localcaption.app.R
+import com.localcaption.app.localText
+
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -16,13 +19,13 @@ internal class PcmConverter(
     private var sum = 0.0
 
     init {
-        require(rate in 4000..384000 && channels in 1..32) { "不支持该录音的采样率或声道数" }
+        require(rate in 4000..384000 && channels in 1..32) { localText(R.string.audio_unsupported_sample_rate_or_channel_count) }
     }
 
     fun convert(buffer: ByteBuffer): FloatArray {
         buffer.order(ByteOrder.nativeOrder())
         val frameSize = channels * if (floating) 4 else 2
-        require(buffer.remaining() % frameSize == 0) { "录音数据不完整" }
+        require(buffer.remaining() % frameSize == 0) { localText(R.string.audio_incomplete_audio_data) }
         val frames = buffer.remaining() / frameSize
         val output = FloatArray(((phase + frames.toLong() * target) / rate).toInt())
         var index = 0

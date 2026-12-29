@@ -1,5 +1,7 @@
 package com.localcaption.app.service
 
+import com.localcaption.app.localText
+
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
@@ -107,7 +109,7 @@ class FloatingOverlayManager(
     private var showing = false
 
     private var translationEnabled = false
-    private var translationTargetLabel = "中文"
+    private var translationTargetLabel = localText(R.string.lang_chinese)
     private var translationSourceLabel: String? = null
     private var translationReady = false
     private var translationStatusText = ""
@@ -162,7 +164,7 @@ class FloatingOverlayManager(
             translationEnabled = sanitized.translationEnabled
             translationTargetLabel = TranslationLanguage.fromCode(
                 sanitized.translationTargetLanguage,
-            )?.displayName ?: "中文"
+            )?.displayName ?: localText(R.string.lang_chinese)
             applyCardBackground()
             renderCaptions()
             renderTranslationBar()
@@ -487,7 +489,7 @@ class FloatingOverlayManager(
             )
         }
         translationTargetView = TextView(context).apply {
-            text = "译: $translationTargetLabel ▾"
+            text = localText(R.string.service_to, translationTargetLabel)
             setTextColor(TEXT_COLOR)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             setPadding(dp(8), dp(4), dp(8), dp(4))
@@ -560,7 +562,7 @@ class FloatingOverlayManager(
         translationSwitchBox = switchBox
         switchBox.addView(
             TextView(context).apply {
-                text = "翻译"
+                text = localText(R.string.oss_translation)
                 setTextColor(TEXT_COLOR)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
                 setPadding(0, 0, dp(4), 0)
@@ -598,7 +600,7 @@ class FloatingOverlayManager(
         list.removeAllViews()
         list.addView(
             TextView(context).apply {
-                text = "翻译为"
+                text = localText(R.string.service_translate_to)
                 setTextColor(DIM_TEXT_COLOR)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
                 setPadding(dp(8), dp(4), dp(8), dp(4))
@@ -624,7 +626,7 @@ class FloatingOverlayManager(
         }
         list.addView(
             TextView(context).apply {
-                text = "取消"
+                text = localText(R.string.service_cancel)
                 setTextColor(DIM_TEXT_COLOR)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
                 setPadding(dp(8), dp(6), dp(8), dp(4))
@@ -648,9 +650,9 @@ class FloatingOverlayManager(
     }
 
     private fun renderTranslationBar() {
-        translationTargetView?.text = "译: $translationTargetLabel ▾"
+        translationTargetView?.text = localText(R.string.service_to, translationTargetLabel)
         translationStatusView?.text = translationStatusText.ifBlank {
-            "自动检测 → $translationTargetLabel"
+            localText(R.string.service_auto, translationTargetLabel)
         }
         translationStatusView?.setTextColor(
             if (translationReady) TEXT_COLOR else DIM_TEXT_COLOR,
@@ -1055,7 +1057,7 @@ class FloatingOverlayManager(
 
         val speakerLabel = caption.speakerLabel?.takeIf { it.isNotBlank() }
         if (speakerLabel != null) {
-            content.addView(createSpeakerBadge(speakerLabel))
+            content.addView(createSpeakerBadge(com.localcaption.app.speakerName(speakerLabel)))
         }
 
         val translated = caption.translatedText?.takeIf { it.isNotBlank() }
@@ -1070,7 +1072,7 @@ class FloatingOverlayManager(
                 },
             )
             val sourceLabel = TranslationLanguage.fromCode(caption.sourceLanguage)?.displayName
-                ?: "原文"
+                ?: localText(R.string.service_original)
             content.addView(
                 TextView(context).apply {
                     text = "$sourceLabel：${caption.text}"
@@ -1096,11 +1098,11 @@ class FloatingOverlayManager(
             if (settings.translationEnabled &&
                 translationReady &&
                 caption.isFinal &&
-                !translationStatusText.startsWith("翻译失败")
+                !translationStatusText.startsWith(localText(R.string.service_translation_failed))
             ) {
                 content.addView(
                     TextView(context).apply {
-                        text = "翻译中…"
+                        text = localText(R.string.service_translating)
                         setTextColor(DIM_TEXT_COLOR)
                         setTextSize(
                             TypedValue.COMPLEX_UNIT_SP,
@@ -1262,18 +1264,18 @@ class FloatingOverlayManager(
     private companion object {
         const val TAG = "FloatingOverlay"
 
-        const val DEFAULT_TITLE = "实时字幕"
-        const val EMPTY_TEXT = "等待字幕…"
+        val DEFAULT_TITLE: String get() = localText(R.string.service_live_captions)
+        val EMPTY_TEXT: String get() = localText(R.string.service_waiting_for_captions)
 
-        const val CONTENT_DESC_FULLSCREEN = "回到主界面"
-        const val CONTENT_DESC_MINIMIZE = "最小化为悬浮球"
-        const val CONTENT_DESC_EXPAND_BUBBLE = "点击展开实时字幕"
-        const val CONTENT_DESC_LOCK = "锁定浮窗"
-        const val CONTENT_DESC_PAUSE = "暂停字幕"
-        const val CONTENT_DESC_RESUME = "继续字幕"
-        const val CONTENT_DESC_STOP = "停止字幕"
-        const val CONTENT_DESC_RESIZE = "拖拽缩放浮窗"
-        const val CONTENT_DESC_TRANSLATE = "实时翻译"
+        val CONTENT_DESC_FULLSCREEN: String get() = localText(R.string.service_back_to_app)
+        val CONTENT_DESC_MINIMIZE: String get() = localText(R.string.service_minimize_to_bubble)
+        val CONTENT_DESC_EXPAND_BUBBLE: String get() = localText(R.string.service_expand_captions)
+        val CONTENT_DESC_LOCK: String get() = localText(R.string.service_lock_overlay)
+        val CONTENT_DESC_PAUSE: String get() = localText(R.string.service_pause_captions)
+        val CONTENT_DESC_RESUME: String get() = localText(R.string.service_resume_captions)
+        val CONTENT_DESC_STOP: String get() = localText(R.string.service_stop_captions)
+        val CONTENT_DESC_RESIZE: String get() = localText(R.string.service_drag_to_resize)
+        val CONTENT_DESC_TRANSLATE: String get() = localText(R.string.service_live_translation)
 
         const val BUBBLE_SIZE_DP = 48
 
