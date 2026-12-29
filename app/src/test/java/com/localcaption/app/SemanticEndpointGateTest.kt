@@ -74,6 +74,55 @@ class SemanticEndpointGateTest {
             initialStatus = SmartTurnStatus.READY,
         )
 
+    private fun shortGate(evaluator: FakeEvaluator) = SemanticEndpointGate(
+        sampleRate, evaluator, SmartTurnStatus.READY, maxSegmentDurationMs = 6000, completionTimeoutMs = 700,
+    )
+
+    @Test
+    fun `shared gate releases incomplete speech after 700 ms of silence`() {
+        val gate = shortGate(FakeEvaluator())
+        val first = tone(1000)
+        assertTrue(gate.process(first, listOf(candidate(first, 0)), false).isEmpty())
+        assertTrue(gate.process(tone(699, 0f), emptyList(), false).isEmpty())
+        val emitted = gate.process(tone(1, 0f), emptyList(), false)
+        assertEquals(1000L, emitted.single().endMs)
+        assertEquals(1L, gate.telemetry.timeoutCount)
+        assertTrue(gate.flush().isEmpty())
+    }
+
+    @Test
+    fun `shared gate preserves a pause inside a single decoded packet`() {
+        val gate = shortGate(FakeEvaluator(mutableListOf(0.1f, 0.9f)))
+        val speech = tone(1000)
+        val packet = speech + tone(800, 0f) + speech
+        val cues = gate.process(packet, listOf(candidate(speech, 0), candidate(speech, 28800)), false)
+        assertEquals(listOf(0L, 1800L), cues.map { it.startMs })
+        assertEquals(listOf(1000L, 2800L), cues.map { it.endMs })
+        assertEquals(SmartTurnStatus.RUNNING, gate.telemetry.status)
+        assertEquals(2L, gate.telemetry.candidateCount)
+    }
+
+    @Test
+    fun `shared gate prefers previous pause over cutting through words at six seconds`() {
+        val gate = shortGate(FakeEvaluator())
+        val speech = tone(3200)
+        val gap = tone(300, 0f)
+        val cues = gate.process(speech + gap + speech,
+            listOf(candidate(speech, 0), candidate(speech, 56000)), false) + gate.flush()
+        assertEquals(listOf(3200L, 6700L), cues.map { it.endMs })
+        assertEquals(3500L, cues.last().startMs)
+        cues.forEach { assertArrayEquals(speech, it.samples, 0f) }
+    }
+
+    @Test
+    fun `shared gate still joins short hesitations when semantic turn is incomplete`() {
+        val gate = shortGate(FakeEvaluator(mutableListOf(0.1f, 0.9f)))
+        val speech = tone(1000)
+        val packet = speech + tone(300, 0f) + speech
+        val cues = gate.process(packet, listOf(candidate(speech, 0), candidate(speech, 20800)), false)
+        assertArrayEquals(packet, cues.single().samples, 0f)
+    }
+
     @Test
     fun `complete first candidate is emitted immediately`() {
         val evaluator = FakeEvaluator(mutableListOf(0.9f))
@@ -166,13 +215,14 @@ class SemanticEndpointGateTest {
         val emitted = gate.process(second, listOf(candidate(second, 104_000L)), false)
 
         assertEquals(1, emitted.size)
-        assertEquals(10_000L, emitted.single().endMs)
-        assertEquals(160_000, emitted.single().samples.size)
+        assertEquals(6_000L, emitted.single().endMs)
+        assertArrayEquals(first, emitted.single().samples, 0f)
         assertEquals(1L, gate.telemetry.forcedCount)
 
         val tail = gate.flush()
         assertEquals(1, tail.size)
-        assertEquals(10_000L, tail.single().startMs)
+        assertEquals(6_500L, tail.single().startMs)
+        assertArrayEquals(second, tail.single().samples, 0f)
         assertEquals(12_000L, tail.single().endMs)
         assertTrue(tail.single().startMs >= emitted.single().endMs)
     }

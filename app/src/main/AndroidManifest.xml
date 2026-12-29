@@ -48,6 +48,11 @@
             android:foregroundServiceType="dataSync|mediaProcessing" />
 
         <service
+            android:name=".service.AudioImportService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync|mediaProcessing" />
+
+        <service
             android:name=".service.CaptionTileService"
             android:exported="true"
             android:icon="@drawable/ic_tile_caption"

@@ -1,7 +1,8 @@
 package com.localcaption.app
 
 import com.localcaption.app.asr.ModelManager
-import com.localcaption.app.asr.TranscriptionPipeline
+import com.localcaption.app.data.prefs.EndpointTiming
+import com.localcaption.app.data.model.AudioSourceType
 import com.localcaption.app.asr.smartturn.SmartTurnOrtBackend
 import com.localcaption.app.data.prefs.AppSettings
 import com.localcaption.app.data.prefs.sanitized
@@ -74,10 +75,18 @@ class AppSettingsTest {
     }
 
     @Test
-    fun `semantic path internal constants stay fixed`() {
-        assertEquals(300, TranscriptionPipeline.SEMANTIC_CANDIDATE_SILENCE_MS)
-        assertEquals(10_000, TranscriptionPipeline.SEMANTIC_MAX_SEGMENT_MS)
-        assertEquals(0.30f, TranscriptionPipeline.SEMANTIC_PRE_ROLL_RATIO, 0f)
+    fun `all sources share the same adjustable timing`() {
+        val custom = EndpointTiming(340, 1250, 9000)
+        for (source in AudioSourceType.entries) {
+            val settings = AppSettings(audioSource = source, endpointTiming = custom).sanitized()
+            assertEquals(custom, settings.endpointTiming)
+        }
+    }
+
+    @Test
+    fun `timing bounds keep timeout at least as long as candidate silence`() {
+        assertEquals(EndpointTiming(900, 900, 2000), EndpointTiming(900, 300, 0).sanitized())
+        assertEquals(EndpointTiming(100, 5000, 20000), EndpointTiming(-1, 9999, 30000).sanitized())
     }
 
     @Test

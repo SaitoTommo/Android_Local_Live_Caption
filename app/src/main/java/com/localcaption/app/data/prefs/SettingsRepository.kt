@@ -57,6 +57,9 @@ class SettingsRepository(context: Context) {
             preferences[Keys.PRE_ROLL_SILENCE_RATIO] = sanitized.preRollSilenceRatio
             preferences[Keys.MAX_SEGMENT_DURATION_MS] = sanitized.maxSegmentDurationMs
             preferences[Keys.SEMANTIC_ENDPOINT_ENABLED] = sanitized.semanticEndpointEnabled
+            preferences[Keys.CANDIDATE_MS] = sanitized.endpointTiming.candidateMs
+            preferences[Keys.TIMEOUT_MS] = sanitized.endpointTiming.timeoutMs
+            preferences[Keys.MAX_CUE_MS] = sanitized.endpointTiming.maxCueMs
             preferences[Keys.SMART_TURN_NNAPI_ENABLED] = sanitized.smartTurnNnapiEnabled
             preferences[Keys.OVERLAY_BG_ALPHA] = sanitized.overlayBgAlpha
             preferences[Keys.OVERLAY_MAX_LINES] = sanitized.overlayMaxLines
@@ -215,6 +218,11 @@ class SettingsRepository(context: Context) {
                 ?: defaults.maxSegmentDurationMs,
             semanticEndpointEnabled = this[Keys.SEMANTIC_ENDPOINT_ENABLED]
                 ?: defaults.semanticEndpointEnabled,
+            endpointTiming = EndpointTiming(
+                candidateMs = this[Keys.CANDIDATE_MS] ?: defaults.endpointTiming.candidateMs,
+                timeoutMs = this[Keys.TIMEOUT_MS] ?: defaults.endpointTiming.timeoutMs,
+                maxCueMs = this[Keys.MAX_CUE_MS] ?: defaults.endpointTiming.maxCueMs,
+            ),
             smartTurnNnapiEnabled = this[Keys.SMART_TURN_NNAPI_ENABLED]
                 ?: defaults.smartTurnNnapiEnabled,
             overlayBgAlpha = this[Keys.OVERLAY_BG_ALPHA] ?: defaults.overlayBgAlpha,
@@ -250,6 +258,9 @@ class SettingsRepository(context: Context) {
         val PRE_ROLL_SILENCE_RATIO = floatPreferencesKey("pre_roll_silence_ratio")
         val MAX_SEGMENT_DURATION_MS = intPreferencesKey("max_segment_duration_ms")
         val SEMANTIC_ENDPOINT_ENABLED = booleanPreferencesKey("semantic_endpoint_enabled")
+        val CANDIDATE_MS = intPreferencesKey("endpoint_candidate_ms")
+        val TIMEOUT_MS = intPreferencesKey("endpoint_timeout_ms")
+        val MAX_CUE_MS = intPreferencesKey("endpoint_max_cue_ms")
         val SMART_TURN_NNAPI_ENABLED = booleanPreferencesKey("smart_turn_nnapi_enabled")
         val OVERLAY_BG_ALPHA = floatPreferencesKey("overlay_bg_alpha")
         val OVERLAY_MAX_LINES = intPreferencesKey("overlay_max_lines")

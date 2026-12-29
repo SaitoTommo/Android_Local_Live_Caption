@@ -59,6 +59,7 @@ import com.localcaption.app.asr.smartturn.SmartTurnOrtBackend
 import com.localcaption.app.data.model.AsrModelType
 import com.localcaption.app.data.model.AudioSourceType
 import com.localcaption.app.data.prefs.AppSettings
+import com.localcaption.app.data.prefs.EndpointTiming
 import com.localcaption.app.ui.common.rememberAppContainer
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -373,6 +374,38 @@ fun SettingsScreen(
                 )
             }
             if (advancedExpanded) {
+                val timing = current.endpointTiming
+                Text(
+                    text = "手机内录、麦克风和本地导入共用以下参数。开启语义断句后，下次识别生效。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                fun changeTiming(next: EndpointTiming, save: Boolean) {
+                    val updated = current.copy(endpointTiming = next.sanitized())
+                    if (save) persist(updated) else preview(updated)
+                }
+                TimingSlider(
+                    title = "候选断句停顿", value = timing.candidateMs,
+                    range = EndpointTiming.CANDIDATE_RANGE,
+                    hint = "停顿达到这个时长时，判断一句话是否说完。数值越小，越容易检测到短停顿。",
+                    onCommit = { commit() },
+                ) { ms, save -> changeTiming(timing.copy(candidateMs = ms), save) }
+                TimingSlider(
+                    title = "强制断句静音时间", value = timing.timeoutMs,
+                    range = maxOf(timing.candidateMs, EndpointTiming.MIN_TIMEOUT)..EndpointTiming.MAX_TIMEOUT,
+                    hint = "静音达到这个时长时，即使模型判断还没说完也会断句。不能短于候选停顿。",
+                    onCommit = { commit() },
+                ) { ms, save -> changeTiming(timing.copy(timeoutMs = ms), save) }
+                TimingSlider(
+                    title = "单段最长时间", value = timing.maxCueMs / 1000,
+                    range = EndpointTiming.CUE_RANGE.first / 1000..EndpointTiming.CUE_RANGE.last / 1000,
+                    unit = "秒", hint = "连续说话时每段字幕的时长上限。过短可能切开完整句子。",
+                    onCommit = { commit() },
+                ) { seconds, save -> changeTiming(timing.copy(maxCueMs = seconds * 1000), save) }
+                TextButton(
+                    onClick = { changeTiming(EndpointTiming(), true) },
+                    enabled = timing != EndpointTiming(),
+                ) { Text("恢复这三项的默认值") }
                 SliderRow(
                     title = "人声检测阈值（抗 BGM）",
                     valueText = String.format(Locale.US, "%.2f", current.vadThreshold),
@@ -651,6 +684,30 @@ private fun SwitchRow(
             onCheckedChange = onCheckedChange,
         )
     }
+}
+
+@Composable
+private fun TimingSlider(
+    title: String,
+    value: Int,
+    range: IntRange,
+    unit: String = "毫秒",
+    hint: String,
+    onCommit: () -> Unit,
+    onChange: (Int, Boolean) -> Unit,
+) {
+    SliderRow(
+        title = title,
+        valueText = "$value $unit",
+        value = value.toFloat(),
+        valueRange = range.first.toFloat()..range.last.toFloat(),
+        onValueChange = { onChange(it.roundToInt().coerceIn(range), false) },
+        onValueChangeFinished = onCommit,
+        inputValue = value.toString(),
+        inputUnit = unit,
+        inputRangeHint = "${range.first}–${range.last} $unit。$hint",
+        onDirectInput = { if (it.isFinite()) onChange(it.roundToInt().coerceIn(range), true) },
+    )
 }
 
 @Composable

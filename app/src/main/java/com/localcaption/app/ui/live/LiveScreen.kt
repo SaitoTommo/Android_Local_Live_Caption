@@ -54,9 +54,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Subtitles
@@ -130,6 +128,11 @@ import com.localcaption.app.ui.common.rememberAppContainer
 import com.localcaption.app.ui.theme.SpeakerPalette
 import java.util.Locale
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateMapOf
+import com.localcaption.app.service.AudioImportService
+import com.localcaption.app.translate.TranslationResult
 
 private val LiveActiveGreen = Color(0xFF2FBF8F)
 
@@ -174,7 +177,18 @@ fun LiveScreen(
     var pendingAutoShowOverlay by remember { mutableStateOf(false) }
     var startAfterOverlayGrant by remember { mutableStateOf(false) }
 
-    val isActive = serviceState.audioSource != null
+    val imported by AudioImportService.state.collectAsStateWithLifecycle()
+    var fileSelected by rememberSaveable { mutableStateOf(false) }
+    val fileMode = (fileSelected || imported != null) && serviceState.audioSource == null
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val uri = result.data?.data
+        if (result.resultCode == Activity.RESULT_OK && uri != null && serviceState.audioSource == null) {
+            hint = null
+            runCatching { AudioImportService.start(context, uri) }
+                .onFailure { hint = "无法启动录音导入" }
+        }
+    }
+    val isActive = serviceState.audioSource != null || imported != null
     val isRunning = serviceState.isRunning
     val isInitializing = serviceState.isInitializing
     val isStopping = serviceState.isStopping
@@ -280,6 +294,7 @@ fun LiveScreen(
     LaunchedEffect(quickOverlayRequest) {
         if (quickOverlayRequest <= 0) return@LaunchedEffect
         onConsumeQuickOverlayRequest()
+        if (imported != null) return@LaunchedEffect
         if (isActive) {
             if (!serviceState.isOverlayVisible) {
                 CaptionForegroundService.toggleOverlay(context)
@@ -302,37 +317,70 @@ fun LiveScreen(
         }
     }
 
+    // Never pass imported text to an online provider, even after a settings change.
+    val localFallback = fileMode && TranslationBackendId.fromKey(settings.translationBackend).isOnline
+    val translationSettings = if (localFallback) {
+        settings.copy(translationBackend = AppSettings.TRANSLATION_BACKEND_MLKIT)
+    } else settings
     val targetLanguage = TranslationLanguage.fromCode(settings.translationTargetLanguage)
         ?: TranslationLanguage.CHINESE
     val translationReady by produceState(
         initialValue = serviceState.translationReady,
-        settings.translationBackend,
+        translationSettings.translationBackend,
+        checkKey,
         settings.translationTargetLanguage,
         settings.translationSourceLanguage,
         serviceState.translationReady,
     ) {
         value = serviceState.translationReady ||
-            app.translationManager.isReady(settings)
+            app.translationManager.isReady(translationSettings)
     }
-    val latestSource = serviceState.recentCaptions
+    val translations = remember(translationSettings, translationReady, imported != null, checkKey) {
+        mutableStateMapOf<Long, TranslationResult>()
+    }
+    var importError by remember(translations, translationSettings, checkKey, imported != null) {
+        mutableStateOf<String?>(null)
+    }
+    LaunchedEffect(translationSettings, translationReady, imported != null, checkKey) {
+        if (imported == null || !translationSettings.translationEnabled || !translationReady ||
+            TranslationBackendId.fromKey(translationSettings.translationBackend).isOnline
+        ) return@LaunchedEffect
+        var processed = 0
+        AudioImportService.state.collect { status ->
+            val captions = status?.captions.orEmpty()
+            while (processed < captions.size) {
+                ensureActive()
+                val cue = captions[processed++]
+                app.translationManager.translate(cue.text, translationSettings)
+                    .onSuccess { translations[cue.segmentId] = it }
+                    .onFailure { importError = it.message ?: "本地翻译失败" }
+            }
+        }
+    }
+    val displayed = imported?.captions?.map { cue ->
+        translations[cue.segmentId]?.let { cue.copy(translatedText = it.text, sourceLanguage = it.sourceLanguage.code) } ?: cue
+    } ?: if (fileMode) emptyList() else serviceState.recentCaptions
+    val latestSource = displayed
         .asReversed()
         .firstOrNull { it.sourceLanguage != null }
         ?.sourceLanguage
         ?.let { TranslationLanguage.fromCode(it) }
 
+    val enginesLoading = imported?.let { it.running && it.smartTurn == null } ?: isInitializing
+    val enginesActive = imported?.let { it.running || it.smartTurn != null } ?: isActive
     val asrRuntime = resolveAsrRuntime(
-        isActive = isActive,
-        isInitializing = isInitializing,
-        telemetry = serviceState.telemetry,
+        isActive = enginesActive,
+        isInitializing = enginesLoading,
+        telemetry = imported?.telemetry ?: serviceState.telemetry,
         nativeAvailable = nativeAvailable,
     )
     val smartTurnRuntime = resolveSmartTurnRuntime(
         settings = settings,
         modelInstalled = smartTurnInstalled,
         runtimeAvailable = smartTurnRuntimeAvailable,
-        isActive = isActive,
-        isInitializing = isInitializing,
-        telemetry = serviceState.smartTurnTelemetry,
+        isActive = enginesActive,
+        isInitializing = enginesLoading,
+        telemetry = imported?.smartTurn ?: serviceState.smartTurnTelemetry,
     )
 
     val resolvedStatusMessage = serviceState.statusMessage.ifBlank {
@@ -365,7 +413,7 @@ fun LiveScreen(
 
         // 2. Active Session Live Monitor (waveform + telemetry, shown when recording/initializing)
         AnimatedVisibility(
-            visible = isActive,
+            visible = isActive && imported == null,
             enter = fadeIn(tween(220)) + expandVertically(tween(220)),
             exit = fadeOut(tween(180)) + shrinkVertically(tween(180)),
         ) {
@@ -384,6 +432,24 @@ fun LiveScreen(
             )
         }
 
+        if (fileMode) {
+            Text(
+                text = listOfNotNull(
+                    imported?.stage ?: "选择手机中的录音，在本机解析并保存到历史记录",
+                    when (imported?.smartTurn?.status) {
+                        SmartTurnStatus.DISABLED -> "语义断句已关闭，按停顿断句"
+                        SmartTurnStatus.MODEL_MISSING -> "缺少 Smart Turn 模型，按停顿断句"
+                        SmartTurnStatus.SILERO_MISSING -> "Silero VAD 不可用，按音量断句"
+                        SmartTurnStatus.RUNTIME_MISSING, SmartTurnStatus.FALLBACK -> "Smart Turn 不可用，按停顿断句"
+                        else -> null
+                    },
+                    if (localFallback && settings.translationEnabled) "仅使用本地 ML Kit 翻译" else null,
+                    if (settings.translationEnabled && !translationReady) "请先配置本地翻译引擎" else importError,
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+
         // 3. Sleek Collapsible Engine & Translation Configuration Card
         QuickConfigCard(
             expanded = configExpanded,
@@ -397,8 +463,9 @@ fun LiveScreen(
             translationReady = translationReady,
             targetLanguage = targetLanguage,
             sourceLabel = latestSource?.displayName,
-            translationBackend = TranslationBackendId.fromKey(settings.translationBackend),
-            translationError = serviceState.translationError,
+            localOnly = fileMode,
+            translationBackend = TranslationBackendId.fromKey(translationSettings.translationBackend),
+            translationError = if (fileMode) importError else serviceState.translationError,
             onModelChange = { model ->
                 scope.launch { app.settingsRepository.updateAsrModel(model) }
             },
@@ -423,15 +490,18 @@ fun LiveScreen(
 
         // 4. Spacious Live Caption Stage (Hero centerpiece)
         CaptionStage(
-            captions = serviceState.recentCaptions,
-            isActive = isActive,
+            captions = displayed,
+            isActive = imported?.running ?: isActive,
             isRunning = isRunning,
-            isInitializing = isInitializing,
+            isInitializing = imported?.running ?: isInitializing,
             isStopping = isStopping,
             isPaused = serviceState.isPaused,
             translationEnabled = settings.translationEnabled,
-            translationReady = translationReady,
+            translationReady = translationReady && importError == null,
             emptyTitle = when {
+                imported?.running == true -> "正在解析录音"
+                imported != null -> "未能完成导入"
+                fileMode -> "本地录音转字幕"
                 isStopping -> "正在收尾保存"
                 isInitializing -> "正在加载识别模型"
                 serviceState.isPaused -> "字幕已暂停"
@@ -439,6 +509,9 @@ fun LiveScreen(
                 else -> "准备开始实时字幕"
             },
             emptyHint = when {
+                imported?.running == true -> "识别出的语句会依次显示在这里"
+                imported != null -> "返回后可重新选择录音"
+                fileMode -> "支持手机可解码的 M4A、MP3、WAV 等音频"
                 isStopping -> "正在识别最后一段缓存语音，请稍候…"
                 isInitializing -> "本地模型加载完成后将自动开始识别"
                 serviceState.isPaused -> "点击下方「继续」按钮恢复实时识别"
@@ -449,22 +522,48 @@ fun LiveScreen(
         )
 
         // 5. Thumb-Zone Control Dock (Audio Source + Primary Controls)
-        ControlDock(
-            audioSource = settings.audioSource,
-            isActive = isActive,
-            isRunning = isRunning,
-            isInitializing = isInitializing,
-            isStopping = isStopping,
-            isPaused = serviceState.isPaused,
-            isOverlayVisible = serviceState.isOverlayVisible,
-            onSelectSource = { source ->
-                scope.launch { app.settingsRepository.updateAudioSource(source) }
-            },
-            onStart = { startCapture() },
-            onStop = { CaptionForegroundService.stop(context, promptSaveDialog = true) },
-            onTogglePause = { CaptionForegroundService.togglePause(context) },
-            onToggleOverlay = { toggleOverlay() },
-        )
+        val task = imported
+        if (task != null) {
+            Button(
+                onClick = {
+                    if (task.running) AudioImportService.cancel(context) else AudioImportService.dismiss()
+                },
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = RoundedCornerShape(16.dp),
+            ) {
+                Text(if (task.running) "取消导入" else "返回音源选择")
+            }
+        } else {
+            ControlDock(
+                audioSource = if (fileMode) AudioSourceType.LOCAL_FILE else settings.audioSource,
+                isActive = isActive,
+                isRunning = isRunning,
+                isInitializing = isInitializing,
+                isStopping = isStopping,
+                isPaused = serviceState.isPaused,
+                isOverlayVisible = serviceState.isOverlayVisible,
+                onSelectSource = { source ->
+                    fileSelected = source == AudioSourceType.LOCAL_FILE
+                    if (!fileSelected) scope.launch { app.settingsRepository.updateAudioSource(source) }
+                },
+                onStart = {
+                    when {
+                        !fileMode -> startCapture()
+                        !modelInstalled || !nativeAvailable -> onOpenModels()
+                        else -> runCatching {
+                            picker.launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "audio/*"
+                                putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                            })
+                        }.onFailure { hint = "无法打开文件选择器" }
+                    }
+                },
+                onStop = { CaptionForegroundService.stop(context, promptSaveDialog = true) },
+                onTogglePause = { CaptionForegroundService.togglePause(context) },
+                onToggleOverlay = { toggleOverlay() },
+            )
+        }
     }
 
     serviceState.completedSession?.let { prompt ->
@@ -529,7 +628,7 @@ private fun resolveSmartTurnRuntime(
     }
     if (isInitializing) return RuntimeBadge("断句 加载中")
     return when (telemetry.status) {
-        SmartTurnStatus.DISABLED -> RuntimeBadge("断句 未启用")
+        SmartTurnStatus.DISABLED -> RuntimeBadge("停顿断句")
         SmartTurnStatus.MODEL_MISSING -> RuntimeBadge("断句 缺模型", isError = true)
         SmartTurnStatus.RUNTIME_MISSING -> RuntimeBadge("断句 缺运行时", isError = true)
         SmartTurnStatus.SILERO_MISSING,
@@ -920,6 +1019,7 @@ private fun QuickConfigCard(
     translationReady: Boolean,
     targetLanguage: TranslationLanguage,
     sourceLabel: String?,
+    localOnly: Boolean,
     translationBackend: TranslationBackendId,
     translationError: String?,
     onModelChange: (AsrModelType) -> Unit,
@@ -1220,7 +1320,7 @@ private fun QuickConfigCard(
                                 expanded = backendMenu,
                                 onDismissRequest = { backendMenu = false },
                             ) {
-                                TranslationBackendId.entries.forEach { item ->
+                                TranslationBackendId.entries.filterNot { localOnly && it.isOnline }.forEach { item ->
                                     DropdownMenuItem(
                                         text = { Text(item.label) },
                                         onClick = {
@@ -1634,7 +1734,7 @@ private fun ControlDock(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "开始实时字幕",
+                        text = if (audioSource == AudioSourceType.LOCAL_FILE) "选择录音并解析" else "开始实时字幕",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -1749,14 +1849,15 @@ private fun SourceSelector(
     modifier: Modifier = Modifier,
 ) {
     val options = listOf(
-        Triple(AudioSourceType.PLAYBACK_CAPTURE, "手机内录", Icons.Rounded.PhoneAndroid),
-        Triple(AudioSourceType.MICROPHONE, "麦克风收音", Icons.Rounded.Mic),
+        AudioSourceType.PLAYBACK_CAPTURE to "手机内录",
+        AudioSourceType.MICROPHONE to "麦克风收音",
+        AudioSourceType.LOCAL_FILE to "本地导入",
     )
 
     SingleChoiceSegmentedButtonRow(
         modifier = modifier.fillMaxWidth(),
     ) {
-        options.forEachIndexed { index, (source, label, icon) ->
+        options.forEachIndexed { index, (source, label) ->
             val isSelected = selected == source
             SegmentedButton(
                 selected = isSelected,
@@ -1766,16 +1867,11 @@ private fun SourceSelector(
                     index = index,
                     count = options.size,
                 ),
-                icon = {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
+                icon = {},
                 label = {
                     Text(
                         text = label,
+                        fontSize = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 
 /** Lifecycle of a [TranscriptionPipeline]. */
@@ -105,7 +107,7 @@ data class LiveCaption(
  */
 class TranscriptionPipeline(
     private val repository: TranscriptionRepository,
-    private val audioCaptureSource: AudioCaptureSource,
+    private val audioCaptureSource: AudioCaptureSource?,
     private val vadSegmenter: VadSegmenter,
     private val asrEngine: AsrEngine,
     private val speakerDiarizer: SpeakerDiarizer? = null,
@@ -149,7 +151,7 @@ class TranscriptionPipeline(
     /** Live execution provider (CPU / NNAPI) and per-segment latency telemetry. */
     val telemetry: StateFlow<InferenceTelemetry> = _telemetry.asStateFlow()
 
-    private val _smartTurnTelemetry = MutableStateFlow(SmartTurnTelemetry())
+    private val _smartTurnTelemetry = MutableStateFlow(semanticGate?.telemetry ?: SmartTurnTelemetry())
 
     /** Smart Turn endpointing status plus actual provider and p50/p95 latency. */
     val smartTurnTelemetry: StateFlow<SmartTurnTelemetry> = _smartTurnTelemetry.asStateFlow()
@@ -258,7 +260,7 @@ class TranscriptionPipeline(
             }
             wavRecorder = recorder
 
-            val started = audioCaptureSource.start { samples ->
+            val started = requireNotNull(audioCaptureSource).start { samples ->
                 updateAudioLevel(samples)
                 recorder?.append(samples)
                 capturedChunks.incrementAndGet()
@@ -296,7 +298,7 @@ class TranscriptionPipeline(
             channelToClose = audioChannel
             audioChannel = null
         }
-        audioCaptureSource.stop()
+        audioCaptureSource?.stop()
         _audioLevel.value = 0f
         channelToClose?.close()
         runCatching { wavRecorder?.close() }
@@ -342,39 +344,54 @@ class TranscriptionPipeline(
         pipelineJob.cancel()
     }
 
+    /** File decoding suspends during inference so no samples are dropped. */
+    internal suspend fun importAudio(
+        sessionId: Long,
+        chunks: Flow<FloatArray>,
+        onCaption: suspend (LiveCaption) -> Unit,
+    ) {
+        check(audioCaptureSource == null && audioSourceType == AudioSourceType.LOCAL_FILE)
+        this.sessionId = sessionId
+        consume(chunks, onCaption)
+    }
+
+    private suspend fun consume(chunks: Flow<FloatArray>, onCaption: suspend (LiveCaption) -> Unit) {
+        chunks.collect { chunk ->
+            val vadStarted = System.nanoTime()
+            val candidates = vadSegmenter.process(chunk)
+            val vadMs = (System.nanoTime() - vadStarted) / 1_000_000L
+            val finalSegments = semanticGate?.process(
+                chunk = chunk,
+                candidates = candidates,
+                speechActive = vadSegmenter.isSpeechActive,
+            ) ?: candidates
+            processedChunks.incrementAndGet()
+            publishDiagnostics(vadMs)
+            publishSmartTurnTelemetry()
+            for (segment in finalSegments) {
+                processSegment(segment)?.let { onCaption(it) }
+            }
+        }
+        // End of input: emit whatever VAD still holds.
+        val flushedCandidates = vadSegmenter.flush()
+        val flushed = semanticGate?.process(
+            chunk = FloatArray(0),
+            candidates = flushedCandidates,
+            speechActive = false,
+        ) ?: flushedCandidates
+        for (segment in flushed) {
+            processSegment(segment)?.let { onCaption(it) }
+        }
+        semanticGate?.flush()?.forEach { segment ->
+            processSegment(segment)?.let { onCaption(it) }
+        }
+        publishSmartTurnTelemetry()
+    }
+
     private suspend fun runPipeline(channel: Channel<FloatArray>) {
         _state.compareAndSet(TranscriptionState.STARTING, TranscriptionState.RUNNING)
         try {
-            for (chunk in channel) {
-                val vadStarted = System.nanoTime()
-                val candidates = vadSegmenter.process(chunk)
-                val vadMs = (System.nanoTime() - vadStarted) / 1_000_000L
-                val finalSegments = semanticGate?.process(
-                    chunk = chunk,
-                    candidates = candidates,
-                    speechActive = vadSegmenter.isSpeechActive,
-                ) ?: candidates
-                processedChunks.incrementAndGet()
-                publishDiagnostics(vadMs)
-                publishSmartTurnTelemetry()
-                for (segment in finalSegments) {
-                    processSegment(segment)
-                }
-            }
-            // Channel closed by stop(): emit whatever VAD still holds.
-            val flushedCandidates = vadSegmenter.flush()
-            val flushed = semanticGate?.process(
-                chunk = FloatArray(0),
-                candidates = flushedCandidates,
-                speechActive = false,
-            ) ?: flushedCandidates
-            for (segment in flushed) {
-                processSegment(segment)
-            }
-            semanticGate?.flush()?.forEach { segment ->
-                processSegment(segment)
-            }
-            publishSmartTurnTelemetry()
+            consume(channel.receiveAsFlow()) {}
             _state.value = TranscriptionState.STOPPED
         } catch (cancellation: CancellationException) {
             throw cancellation
@@ -419,8 +436,8 @@ class TranscriptionPipeline(
         )
     }
 
-    private suspend fun processSegment(segment: SpeechSegment) {
-        if (segment.isEmpty) return
+    private suspend fun processSegment(segment: SpeechSegment): LiveCaption? {
+        if (segment.isEmpty) return null
 
         val speaker = runCatching { speakerDiarizer?.identify(segment) }
             .onFailure { Log.w(TAG, "Speaker diarization failed", it) }
@@ -431,6 +448,7 @@ class TranscriptionPipeline(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (throwable: Throwable) {
+            if (audioSourceType == AudioSourceType.LOCAL_FILE) throw throwable
             Log.w(TAG, "Recognition failed for segment", throwable)
             _lastError.value = throwable.message ?: throwable.javaClass.simpleName
             AsrResult(text = "")
@@ -444,7 +462,7 @@ class TranscriptionPipeline(
                 lastAudioMs = segment.durationMs,
             )
         }
-        if (text.isEmpty()) return
+        if (text.isEmpty()) return null
 
         val speakerId = speaker?.let { identity ->
             runCatching { repository.getOrCreateSpeaker(sessionId, identity.label) }
@@ -473,6 +491,7 @@ class TranscriptionPipeline(
         _recentCaptions.update { previous ->
             (previous + caption).takeLast(maxRecentCaptions)
         }
+        return caption
     }
 
     companion object {
@@ -482,12 +501,6 @@ class TranscriptionPipeline(
         private const val AUDIO_LEVEL_INTERVAL_MS = 55L
         const val DEFAULT_RECENT_CAPTIONS = 60
 
-        /**
-         * Fixed internal Smart Turn tuning. These values are intentionally not exposed
-         * in the settings UI (the user cannot tune 300 ms / 3 s / 8 s / 0.5).
-         */
-        const val SEMANTIC_CANDIDATE_SILENCE_MS = 300
-        const val SEMANTIC_MAX_SEGMENT_MS = 10_000
         const val SEMANTIC_PRE_ROLL_RATIO = 0.30f
 
         /**
@@ -498,7 +511,7 @@ class TranscriptionPipeline(
         fun create(
             repository: TranscriptionRepository,
             settings: AppSettings,
-            audioCaptureSource: AudioCaptureSource,
+            audioCaptureSource: AudioCaptureSource?,
             modelManager: ModelManager,
             wavOutputFile: File? = null,
             parentScope: CoroutineScope? = null,
@@ -520,9 +533,7 @@ class TranscriptionPipeline(
                 smartTurnRuntimeAvailable &&
                 sileroFile != null
 
-            // Initialize Smart Turn before the VAD handle: the handle itself must use the
-            // 300 ms candidate silence in semantic mode, and a failed ORT session must not
-            // leave the Silero detector configured for semantic candidates.
+            // Configure both detectors from the same session snapshot.
             val smartTurnAnalyzer = smartTurnFile
                 ?.takeIf { semanticFilesReady }
                 ?.let { file ->
@@ -534,21 +545,15 @@ class TranscriptionPipeline(
                     )
                 }
             val semanticBeforeVad = semanticFilesReady && smartTurnAnalyzer?.isAvailable == true
+            val timing = settings.endpointTiming.sanitized()
+            val maxSpeech = if (settings.semanticEndpointEnabled) timing.maxCueMs else settings.maxSegmentDurationMs
 
             val vadHandle = sileroFile?.let { modelFile ->
                 SherpaOnnxBridge.createVad(
                     modelFile = modelFile,
                     sampleRate = AudioCaptureSource.SAMPLE_RATE,
-                    silenceMs = if (semanticBeforeVad) {
-                        SEMANTIC_CANDIDATE_SILENCE_MS
-                    } else {
-                        settings.vadSilenceMs
-                    },
-                    maxSpeechMs = if (semanticBeforeVad) {
-                        SEMANTIC_MAX_SEGMENT_MS
-                    } else {
-                        settings.maxSegmentDurationMs
-                    },
+                    silenceMs = if (semanticBeforeVad) timing.candidateMs else settings.vadSilenceMs,
+                    maxSpeechMs = maxSpeech,
                     threshold = settings.vadThreshold,
                     numThreads = 1,
                 )
@@ -566,19 +571,8 @@ class TranscriptionPipeline(
 
             val vadSegmenter = VadSegmenter(
                 sampleRate = AudioCaptureSource.SAMPLE_RATE,
-                // The semantic path deliberately ignores the legacy user-tunable silence /
-                // pre-roll / max-segment values. They remain persisted for upgrade and for
-                // the non-semantic fallback, but Smart Turn always uses fixed internals.
-                vadSilenceMs = if (semanticUsable) {
-                    SEMANTIC_CANDIDATE_SILENCE_MS
-                } else {
-                    settings.vadSilenceMs
-                },
-                maxSegmentDurationMs = if (semanticUsable) {
-                    SEMANTIC_MAX_SEGMENT_MS
-                } else {
-                    settings.maxSegmentDurationMs
-                },
+                vadSilenceMs = if (semanticUsable) timing.candidateMs else settings.vadSilenceMs,
+                maxSegmentDurationMs = maxSpeech,
                 preRollSilenceRatio = if (semanticUsable) {
                     SEMANTIC_PRE_ROLL_RATIO
                 } else {
@@ -591,6 +585,8 @@ class TranscriptionPipeline(
                 sampleRate = AudioCaptureSource.SAMPLE_RATE,
                 evaluator = smartTurnAnalyzer,
                 initialStatus = semanticStatus,
+                maxSegmentDurationMs = maxSpeech,
+                completionTimeoutMs = timing.timeoutMs,
                 statusDetail = when (semanticStatus) {
                     SmartTurnStatus.MODEL_MISSING -> "未安装 Smart Turn v3.2 模型"
                     SmartTurnStatus.RUNTIME_MISSING -> "ONNX Runtime 不可用"

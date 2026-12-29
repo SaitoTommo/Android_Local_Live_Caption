@@ -41,6 +41,7 @@ data class AppSettings(
     val preRollSilenceRatio: Float = 0.30f,
     val maxSegmentDurationMs: Int = 10_000,
     val semanticEndpointEnabled: Boolean = true,
+    val endpointTiming: EndpointTiming = EndpointTiming(),
     val smartTurnNnapiEnabled: Boolean = false,
     val overlayBgAlpha: Float = 0.78f,
     val overlayMaxLines: Int = 3,
@@ -93,6 +94,7 @@ data class AppSettings(
 
 /** Clamps [AppSettings] values into their supported ranges. */
 fun AppSettings.sanitized(): AppSettings = copy(
+    endpointTiming = endpointTiming.sanitized(),
     fontSizeSp = fontSizeSp.coerceIn(10f, 96f),
     numThreads = numThreads.coerceIn(
         AppSettings.MIN_NUM_THREADS,

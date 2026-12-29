@@ -61,7 +61,7 @@ data class SmartTurnTelemetry(
 /**
  * Two-stage endpoint state machine:
  *
- * 1. [com.localcaption.app.asr.VadSegmenter] turns 300 ms acoustic pauses into
+ * 1. [com.localcaption.app.asr.VadSegmenter] turns acoustic pauses into
  *    *candidate* segments.
  * 2. This gate asks Smart Turn whether the whole turn is semantically finished. An
  *    incomplete candidate is held (never sent to ASR); the next candidate is merged with
@@ -69,8 +69,8 @@ data class SmartTurnTelemetry(
  *    itself only looks at the last 8 s).
  *
  * Safety rules:
- * - about 3 s of continuous silence after the last candidate force-releases the turn;
- * - an internal 10 s cap prevents unbounded buffering;
+ * - the configured silence timeout releases a held turn;
+ * - the configured duration cap prevents unbounded buffering;
  * - stop/flush releases everything;
  * - any Smart Turn missing/init/inference failure passes through to the original
  *   Silero segmentation immediately (fail-open).
@@ -247,6 +247,21 @@ class SemanticEndpointGate(
     }
 
     private fun handleCandidate(candidate: SpeechSegment, emitted: MutableList<SpeechSegment>) {
+        // A decoder buffer can contain both sides of a pause. Check timestamps
+        // before merging, even if no intermediate silent buffer was observed.
+        val held = pending
+        if (held != null) {
+            val paused = candidateStartSample(candidate) - held.endSample >= timeoutSamples
+            val tooLong = candidateEndSample(candidate) - held.startSample > maxSegmentSamples
+            if (paused || tooLong) {
+                emitAll(emitted, held.samples, held.startSample, held.endSample)
+                pending = null
+                telemetryState = telemetryState.copy(
+                    forcedCount = telemetryState.forcedCount + 1,
+                    timeoutCount = telemetryState.timeoutCount + if (paused) 1 else 0,
+                )
+            }
+        }
         telemetryState = telemetryState.copy(
             candidateCount = telemetryState.candidateCount + 1,
         )
@@ -476,13 +491,13 @@ class SemanticEndpointGate(
             candidateStartSample(candidate) + candidate.samples.size
         }
 
-    private companion object {
-        const val DEFAULT_MAX_SEGMENT_MS = 10_000
-        const val DEFAULT_COMPLETION_TIMEOUT_MS = 3_000
-        const val DEFAULT_MIN_SPEECH_MS = 250
-        const val LATENCY_WINDOW = 64
+    companion object {
+        private const val DEFAULT_MAX_SEGMENT_MS = 10_000
+        private const val DEFAULT_COMPLETION_TIMEOUT_MS = 3_000
+        private const val DEFAULT_MIN_SPEECH_MS = 250
+        private const val LATENCY_WINDOW = 64
 
-        fun percentile(values: LongArray, count: Int, fraction: Double): Long {
+        private fun percentile(values: LongArray, count: Int, fraction: Double): Long {
             if (count <= 0) return 0L
             val sorted = values.copyOf(count).also { it.sort() }
             val index = ((count - 1) * fraction).toInt().coerceIn(0, count - 1)

@@ -40,6 +40,7 @@ val AudioSourceType.isPlayback: Boolean
 fun audioSourceLabel(type: AudioSourceType): String = when (type) {
     AudioSourceType.PLAYBACK_CAPTURE -> "手机内录"
     AudioSourceType.MICROPHONE -> "麦克风收音"
+    AudioSourceType.LOCAL_FILE -> "本地导入"
 }
 
 /** Formats [millis] as `yyyy-MM-dd HH:mm`. */

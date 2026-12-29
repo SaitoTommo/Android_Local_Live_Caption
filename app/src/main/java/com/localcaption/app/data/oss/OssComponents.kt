@@ -139,7 +139,7 @@ object OssComponents {
         OssComponent(
             name = "Silero VAD",
             category = OssCategory.MODELS,
-            purpose = "16 kHz 语音活动检测，产生 300 ms 声学候选端点。",
+            purpose = "16 kHz 语音活动检测，根据停顿时长产生候选断句位置。",
             licenseLabel = "MIT",
             sourceUrl = "https://github.com/snakers4/silero-vad",
             licenseUrl = "https://github.com/snakers4/silero-vad/blob/master/LICENSE",

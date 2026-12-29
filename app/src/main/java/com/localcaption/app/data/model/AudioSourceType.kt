@@ -9,4 +9,6 @@ enum class AudioSourceType {
 
     /** Audio captured from the device microphone. */
     MICROPHONE,
+
+    LOCAL_FILE,
 }
